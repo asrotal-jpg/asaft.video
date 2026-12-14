@@ -236,7 +236,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var MOCK = Q.has('mock');
   if (Q.get('db')) DB = Q.get('db');
   if (Q.get('mp')) MP = Q.get('mp');
+  /* the multiclass model tells hair and face apart from clothes, pillows and walls */
+  var MODEL_MC = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
   if (Q.get('model')) MODEL = Q.get('model');
+  if (Q.get('mc')) MODEL_MC = Q.get('mc');
 
   var $ = function (id) { return document.getElementById(id); };
   var store = {
@@ -297,27 +300,79 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var segP = null;
   function loadSeg() {
     if (segP) return segP;
-    segP = import(MP + '/vision_bundle.mjs').then(function (mp) {
-      return mp.FilesetResolver.forVisionTasks(MP + '/wasm').then(function (files) {
+    var visP = import(MP + '/vision_bundle.mjs').then(function (mp) {
+      return mp.FilesetResolver.forVisionTasks(MP + '/wasm').then(function (files) { return { mp: mp, files: files }; });
+    });
+    var make = function (model, kind) {
+      return visP.then(function (v) {
         var opts = function (dlg) {
-          return { baseOptions: { modelAssetPath: MODEL, delegate: dlg }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true };
+          return { baseOptions: { modelAssetPath: model, delegate: dlg }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true };
         };
-        return mp.ImageSegmenter.createFromOptions(files, opts('GPU')).catch(function () {
-          return mp.ImageSegmenter.createFromOptions(files, opts('CPU'));
+        return v.mp.ImageSegmenter.createFromOptions(v.files, opts('GPU')).catch(function () {
+          return v.mp.ImageSegmenter.createFromOptions(v.files, opts('CPU'));
         });
-      });
-    }).catch(function (e) { console.warn('background removal unavailable', e); return null; });
+      }).then(function (s) { return { s: s, kind: kind }; })
+        .catch(function (e) { console.warn('segmenter unavailable: ' + kind, e); return null; });
+    };
+    segP = { bin: make(MODEL, 'bin') };
+    /* start the big one after the small one, so the quick fallback is never stuck behind it */
+    segP.mc = segP.bin.then(function () { return make(MODEL_MC, 'mc'); });
     return segP;
+  }
+  /* wait for the multiclass model up to a point, then take whatever is ready */
+  function pickSeg() {
+    var sp = loadSeg(), done = { mc: null, bin: null };
+    var wait = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
+    sp.mc.then(function (x) { done.mc = x || false; });
+    sp.bin.then(function (x) { done.bin = x || false; });
+    return Promise.race([sp.mc, wait(12000)]).then(function () {
+      if (done.mc) return [done.mc, done.bin].filter(Boolean);
+      return Promise.race([sp.bin, wait(8000)]).then(function () { return [done.bin].filter(Boolean); });
+    });
   }
   function personMask(seg, canvas) {
     try {
-      var res = seg.segment(canvas);
-      var m = res.confidenceMasks && res.confidenceMasks[0];
-      if (!m) return null;
-      var out = { w: m.width, h: m.height, d: new Float32Array(m.getAsFloat32Array()) };
-      if (res.close) res.close(); else if (m.close) m.close();
+      var res = seg.s.segment(canvas), ms = res.confidenceMasks || [], out = null;
+      if (seg.kind === 'mc' && ms.length >= 5) {
+        /* 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 accessories (glasses) */
+        var bg = ms[0].getAsFloat32Array(), cl = ms[4].getAsFloat32Array(), d = new Float32Array(bg.length);
+        for (var i = 0; i < d.length; i++) d[i] = 1 - bg[i] - cl[i];
+        out = { w: ms[0].width, h: ms[0].height, d: d };
+      } else if (ms[0]) {
+        out = { w: ms[0].width, h: ms[0].height, d: new Float32Array(ms[0].getAsFloat32Array()) };
+      }
+      if (res.close) res.close(); else ms.forEach(function (m) { if (m.close) m.close(); });
       return out;
     } catch (e) { console.warn('segment failed', e); return null; }
+  }
+  /* keep the biggest piece (the head), and fill holes inside it (eyes, teeth, glare) */
+  function tidy(a, W, H) {
+    var lab = new Int32Array(W * H), q = new Int32Array(W * H), best = 0, bestN = 0, id = 0;
+    for (var s0 = 0; s0 < W * H; s0++) {
+      if (!a[s0] || lab[s0]) continue;
+      id++; var h = 0, t = 0, n = 0; q[t++] = s0; lab[s0] = id;
+      while (h < t) {
+        var c = q[h++], cx = c % W, cy = (c / W) | 0; n++;
+        if (cx > 0 && a[c - 1] && !lab[c - 1]) { lab[c - 1] = id; q[t++] = c - 1; }
+        if (cx < W - 1 && a[c + 1] && !lab[c + 1]) { lab[c + 1] = id; q[t++] = c + 1; }
+        if (cy > 0 && a[c - W] && !lab[c - W]) { lab[c - W] = id; q[t++] = c - W; }
+        if (cy < H - 1 && a[c + W] && !lab[c + W]) { lab[c + W] = id; q[t++] = c + W; }
+      }
+      if (n > bestN) { bestN = n; best = id; }
+    }
+    var keep = new Uint8Array(W * H);
+    for (var k = 0; k < W * H; k++) keep[k] = lab[k] === best && best ? 1 : 0;
+    /* outside = empty pixels that reach the border; every other empty pixel is a hole */
+    var outside = new Uint8Array(W * H), hh = 0, tt = 0;
+    var seed = function (k) { if (!keep[k] && !outside[k]) { outside[k] = 1; q[tt++] = k; } };
+    for (var x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+    for (var y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+    while (hh < tt) {
+      var c2 = q[hh++], x2 = c2 % W, y2 = (c2 / W) | 0;
+      if (x2 > 0) seed(c2 - 1); if (x2 < W - 1) seed(c2 + 1); if (y2 > 0) seed(c2 - W); if (y2 < H - 1) seed(c2 + W);
+    }
+    for (var k2 = 0; k2 < W * H; k2++) keep[k2] = outside[k2] ? 0 : 1;
+    return { a: keep, n: bestN };
   }
 
   /* ---------- selfie: place the head in the oval ---------- */
@@ -384,26 +439,40 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     var rawC = document.createElement('canvas'); rawC.width = 192; rawC.height = 240;
     var rx = rawC.getContext('2d'); rx.imageSmoothingQuality = 'high'; rx.drawImage(big, 0, 0, 192, 240);
     me.raw = rawC.toDataURL('image/jpeg', 0.85);
-    /* person mask on a wider crop, for context */
-    var mask = null, m = 0.18, r2 = cropRect(m);
+    /* the model sees a wide crop around the oval (shoulders, pillow, wall): with only the face
+       in view it can't tell where the head ends, and keeps bits of the background */
+    var mask = null, m = 0.6, r2 = cropRect(m);
     if (seg) {
-      var sc = document.createElement('canvas'); sc.width = 320; sc.height = Math.round(320 * r2.h / r2.w);
+      var sc = document.createElement('canvas'); sc.width = 512; sc.height = Math.round(512 * r2.h / r2.w);
       var scx = sc.getContext('2d'); scx.imageSmoothingQuality = 'high';
+      scx.fillStyle = '#000'; scx.fillRect(0, 0, sc.width, sc.height);
       scx.drawImage(img, r2.x, r2.y, r2.w, r2.h, 0, 0, sc.width, sc.height);
       mask = personMask(seg, sc);
+      if (!mask) return null;
     }
-    var data = bx.getImageData(0, 0, W, H), p = data.data;
+    var alpha = new Uint8Array(W * H), ovalN = 0;
     for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
-      var i = (y * W + x) * 4;
       var ex = (x + 0.5 - W / 2) / (W / 2), ey = (y + 0.5 - H / 2) / (H / 2);
-      var oval = ex * ex + ey * ey <= 1 ? 1 : 0, a = oval;
+      var oval = ex * ex + ey * ey <= 1, a = oval ? 1 : 0;
+      if (oval) ovalN++;
       if (mask && oval) {
         var u = (m + (x + 0.5) / W) / (1 + 2 * m) * mask.w, v = (m + (y + 0.5) / H) / (1 + 2 * m) * mask.h;
         var mi = Math.min(mask.h - 1, Math.max(0, v | 0)) * mask.w + Math.min(mask.w - 1, Math.max(0, u | 0));
-        a = mask.d[mi];
+        a = mask.d[mi] >= 0.5 ? 1 : 0;
       }
-      p[i + 3] = a >= 0.5 ? 255 : 0;
+      alpha[y * W + x] = a;
     }
+    if (mask) {
+      var td = tidy(alpha, W, H);
+      /* a head should fill a good part of the oval; if not, the model missed: try the next one */
+      if (td.n < ovalN * 0.25) return null;
+      for (var j0 = 0; j0 < W * H; j0++) {
+        var yy0 = (j0 / W) | 0, xx0 = j0 % W, ex0 = (xx0 + 0.5 - W / 2) / (W / 2), ey0 = (yy0 + 0.5 - H / 2) / (H / 2);
+        alpha[j0] = td.a[j0] && ex0 * ex0 + ey0 * ey0 <= 1 ? 1 : 0;
+      }
+    }
+    var data = bx.getImageData(0, 0, W, H), p = data.data;
+    for (var j1 = 0; j1 < W * H; j1++) p[j1 * 4 + 3] = alpha[j1] ? 255 : 0;
     bx.putImageData(data, 0, 0);
     /* shrink with premultiplied averaging, then make the edge crisp */
     var sm = document.createElement('canvas'); sm.width = HW; sm.height = HH;
@@ -492,10 +561,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   }
   $('placeOk').addEventListener('click', function () {
     var btn = this; btn.disabled = true; btn.textContent = 'מכינים את הלוחם…';
-    var timeout = new Promise(function (res) { setTimeout(function () { res(null); }, 20000); });
-    Promise.race([loadSeg(), timeout]).then(function (seg) {
-      var head = makeHead(seg);
-      if (!head && seg) head = makeHead(null);
+    pickSeg().then(function (segs) {
+      var head = null;
+      for (var si = 0; si < segs.length && !head; si++) head = makeHead(segs[si]);
+      if (!head) head = makeHead(null);
       if (!head) { modal('לא מצאנו פנים', 'נסו תמונה אחרת, עם הפנים קדימה ובאור טוב.'); return; }
       me.head = head; store.set('head', me.head);
       show('s-preview'); drawFighter($('fc'));
