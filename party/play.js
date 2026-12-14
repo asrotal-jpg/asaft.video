@@ -565,100 +565,148 @@
   function sonCss() {
     spaceCss(); if (snCssOn) return; snCssOn = true;
     var st = document.createElement('style');
-    st.textContent = '.snwrap{position:relative;width:110px;height:200px;margin:4px auto}.snimg{width:86px;height:200px;display:block;margin:0 auto}' +
-      '.snfreeze{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:800 34px Rubik,sans-serif;color:#FF2E4D;text-shadow:3px 3px 0 #000;animation:spb .3s infinite alternate}' +
-      '.sntap{width:100%;padding:34px 10px;border-radius:18px;border:5px solid #000;background:#39FF14;color:#000;font:800 34px Rubik,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}' +
-      '.sntap:disabled{background:#5F574F;color:#C2C3C7}.sntap.stop{background:#FF2E4D;color:#FFF}' +
-      '.sndoors{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin:10px 0}' +
-      '.sndoor{padding:20px 6px;border-radius:14px;border:4px solid #000;background:#29ADFF;color:#000;font:800 22px Rubik,sans-serif;touch-action:manipulation}.sndoor small{display:block;font:700 15px Rubik,sans-serif;margin-top:4px}' +
-      '.sndoor.shut{background:#FF2E4D;color:#FFF}.sndoor.cd{background:#5F574F;color:#C2C3C7}' +
-      '.snnear{min-height:34px;font:800 24px Rubik,sans-serif;color:#FFD23F;text-shadow:2px 2px 0 #000;margin:6px 0}.snnear.hot{animation:spb .4s infinite alternate}' +
-      '.snorder{width:100%;background:#FFF4E0;color:#1D1A2E;border:4px solid #000;border-radius:12px;padding:12px;margin:8px 0;text-align:center}.snorder p{font:800 21px/1.3 Rubik,sans-serif;margin:4px 0 0}' +
-      '.snorder.ok{background:#39FF14}' +
-      '.snbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}' +
-      '.snbtn{padding:18px 6px;border-radius:14px;border:4px solid #000;background:#B26BFF;color:#FFF;font:800 18px Rubik,sans-serif;text-shadow:1px 1px 0 #000;touch-action:manipulation}.snbtn.on{background:#FFD23F;color:#000}' +
-      '.snbag{position:relative;width:100%;min-height:70vh;border:4px solid #000;border-radius:14px;background:repeating-linear-gradient(35deg,#7A5230 0 14px,#6B4728 14px 28px);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#F3DDBE;font:800 22px Rubik,sans-serif;text-align:center;padding:20px;animation:snb 3s ease-in-out infinite alternate}' +
+    st.textContent =
+      /* the POV window: pixel frames stacked, filling the phone */
+      '.snpov{position:relative;height:56vh;max-width:94vw;aspect-ratio:69/129;margin:2px auto 0;border:5px solid #000;border-radius:14px;overflow:hidden;background:#0F1E24;touch-action:none;user-select:none;-webkit-user-select:none}' +
+      '.snpov.cor{aspect-ratio:69/120}' +
+      '.snpov img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}' +
+      '.snpov .shk{animation:snk .12s linear}' +
+      '@keyframes snk{0%{transform:translate(0,0)}33%{transform:translate(-3%,1%)}66%{transform:translate(3%,-1%)}100%{transform:translate(0,0)}}' +
+      '.snbig{position:absolute;left:0;right:0;top:34%;text-align:center;font:800 40px Rubik,sans-serif;color:#FF2E4D;text-shadow:3px 3px 0 #000,-2px -2px 0 #000;display:none;animation:spb .3s infinite alternate}' +
+      '.snbang{position:absolute;left:0;right:0;top:4%;text-align:center;font:800 46px Rubik,sans-serif;color:#FFD23F;text-shadow:3px 3px 0 #000;display:none;animation:spb .2s infinite alternate}' +
+      '.sndoorlbl{position:absolute;top:3%;left:0;right:0;text-align:center;font:800 16px Rubik,sans-serif;color:#FFD23F;text-shadow:2px 2px 0 #000}' +
+      /* the strip under the POV, like in the sketches */
+      '.snstrip{width:min(94vw,calc(56vh*69/129 + 10px));margin:0 auto;border:5px solid #000;border-top:0;border-radius:0 0 14px 14px;padding:8px 10px 10px;text-align:center;background:#12301A}' +
+      '.snstrip.red{background:#5A0010}.snstrip.yel{background:#4A3A00}' +
+      '.snstrip b{display:block;font:800 26px Rubik,sans-serif;color:#39FF14;text-shadow:2px 2px 0 #000}.snstrip.red b{color:#fff}.snstrip.yel b{color:#FFD23F}' +
+      '.snstrip small{display:block;font:700 15px Rubik,sans-serif;color:#fff;margin-top:2px}.snstrip.red small{color:#FF77A8}' +
+      '.snprog{height:12px;background:#000;border:2px solid #000;margin-top:8px}.snprog i{display:block;height:100%;width:0;background:#FFD23F}' +
+      '.snpov.hasbtn{height:44vh}' +
+      '.snshut{width:110px;height:110px;margin:10px auto 0;display:block;border-radius:50%;border:6px solid #000;background:radial-gradient(circle at 40% 35%,#FF6B7F,#FF2E4D 55%,#A0001A);color:#fff;font:800 28px Rubik,sans-serif;text-shadow:2px 2px 0 #000;box-shadow:0 7px 0 #000;touch-action:manipulation}' +
+      '.snshut:active{transform:translateY(5px);box-shadow:0 2px 0 #000}.snshut:disabled{background:#5F574F;color:#C2C3C7}' +
+      '.snmore{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}.snmore button{padding:8px 10px;border-radius:10px;border:3px solid #000;background:#2A2E44;color:#fff;font:800 14px Rubik,sans-serif}.snmore button.on{background:#FFD23F;color:#000}' +
+      /* the bridge station, like the sketch: teal header, yellow order box, four fat buttons */
+      '.snst{width:100%;border:5px solid #000;border-radius:16px;overflow:hidden;background:#1B1838}' +
+      '.snst h3{margin:0;background:#1FB89A;color:#000;font:800 20px Rubik,sans-serif;padding:8px;text-align:center}' +
+      '.snord{margin:10px;border:4px solid #FFD23F;border-radius:10px;background:#3A2A00;padding:10px 12px;text-align:right}' +
+      '.snord small{display:block;font:800 18px Rubik,sans-serif;color:#FFD23F}.snord p{margin:4px 0 0;font:800 22px/1.25 Rubik,sans-serif;color:#fff}' +
+      '.snord.ok{background:#12301A;border-color:#39FF14}' +
+      '.snbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 10px 12px}' +
+      '.snbtn{min-height:84px;padding:8px 6px;border-radius:12px;border:4px solid #000;color:#fff;font:800 19px/1.2 Rubik,sans-serif;text-shadow:2px 2px 0 #000;box-shadow:0 5px 0 #000;touch-action:manipulation}' +
+      '.snbtn:active,.snbtn.on{transform:translateY(4px);box-shadow:0 1px 0 #000;filter:brightness(1.3)}' +
+      '.snbtn.bad{animation:snk .15s linear 2}' +
+      '.snbag{position:relative;width:100%;height:78vh;border:4px solid #000;border-radius:14px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}' +
+      '.snbag img{position:absolute;inset:-6%;width:112%;height:112%;image-rendering:pixelated;animation:snb 2.6s ease-in-out infinite alternate}' +
+      '.snbag p{position:relative;font:800 22px Rubik,sans-serif;color:#F3DDBE;text-shadow:2px 2px 0 #000;margin:0 0 18px;text-align:center}' +
       '.snwide{width:100%}' +
-      '@keyframes snb{from{filter:brightness(.55)}to{filter:brightness(.8)}}';
+      '@keyframes snb{from{transform:scale(1) translate(0,0);filter:brightness(.6)}to{transform:scale(1.05) translate(-1%,1%);filter:brightness(.85)}}';
     document.head.appendChild(st);
   }
   function snLeft() { if (snT.seq !== G.seq) snT = { seq: G.seq, t: Date.now(), d: (G.ends || 0) - (G.at || 0) }; return Math.max(0, Math.ceil((snT.d - (Date.now() - snT.t)) / 1000)); }
   function snTimer() { var e = $('at'); if (!e) return; var l = G.paused ? null : snLeft(); e.textContent = l == null ? '⏸' : l; e.classList.toggle('hot', l != null && l <= 3); }
+  /* 1. escape: you see the lab from your bed. rub or tap the screen to loosen the straps; freeze when he looks. */
   function liveEscape(k) {
     sonCss();
-    var eid = G.eid, need = G.need || 25, n = 0, free = false, lastPut = 0, dirty = false, lookAt = 0, wasLook = false, wasWarn = false;
-    html('<div class="gbar"><p class="ask">בורחים מהמעבדה</p><div class="timer" id="at"></div></div>' +
-      '<div class="snwrap"><img class="px snimg" id="sni" src="img/sn_back.png" alt=""><div class="snfreeze" id="snf">קפאו!</div></div>' +
-      '<p class="big" id="snm">לוחצים מהר!</p><div class="spbar snwide"><b id="pb" style="width:0"></b></div>' +
-      '<button class="sntap" id="tap">לחץ!</button><p class="small">כשהבן מסתכל, לא נוגעים! מי שלוחץ אז, חוזר להתחלה.</p>');
+    var eid = G.eid, need = G.need || 25, n = 0, free = false, lastPut = 0, dirty = false, lookAt = 0, wasLook = false, wasWarn = false, acc = 0, lx = null, ly = null, caughtT = 0;
+    html('<div class="gbar"><p class="ask">שלב 1: הבריחה מהמעבדה</p><div class="timer" id="at"></div></div>' +
+      '<div class="snpov" id="pov"><img id="pr" src="img/sn_pr0.png" alt=""><img id="pb" src="img/sn_pb0.png" alt=""><div class="snbang" id="bang">!</div><div class="snbig" id="frz">קפאו!</div></div>' +
+      '<div class="snstrip" id="strip"><b id="sm">הוא לא מסתכל</b><small id="ss">שפשפו את המסך כדי להשתחרר</small><div class="snprog"><i id="pg"></i></div></div>');
     function put() { lastPut = Date.now(); dirty = false; api('PUT', 'esc/' + eid + '/' + me.id, n).catch(function () { dirty = true; }); }
-    function show() { $('pb').style.width = Math.min(100, n / need * 100) + '%'; }
-    $('tap').addEventListener('pointerdown', function (ev) {
-      ev.preventDefault(); if (free) return;
-      if (G.look && Date.now() - lookAt > 350) { if (n > 0) { n = 0; put(); show(); buzz([200, 80, 200]); $('snm').textContent = 'נתפסת! הרצועות חזרו'; } return; }
-      n++; buzz(8); show(); dirty = true;
-      if (n >= need) { free = true; put(); buzz([80, 40, 80, 40, 200]); $('snm').textContent = 'השתחררת!'; $('tap').disabled = true; $('tap').textContent = 'רצים ליציאה...'; return; }
+    function stage() { return free ? 3 : Math.min(2, Math.floor(n / need * 3)); }
+    function show() { $('pg').style.width = Math.min(100, n / need * 100) + '%'; $('pb').src = 'img/sn_pb' + stage() + '.png'; }
+    function strip(cls, b, s) { var e = $('strip'); e.className = 'snstrip' + (cls ? ' ' + cls : ''); $('sm').textContent = b; $('ss').textContent = s; }
+    function wiggle() { var b = $('pb'); b.classList.remove('shk'); void b.offsetWidth; b.classList.add('shk'); }
+    function bump() {
+      if (free) return;
+      if (G.look && Date.now() - lookAt > 350) { if (n > 0) { n = 0; put(); show(); buzz([200, 80, 200]); caughtT = Date.now(); strip('red', 'נתפסת!', 'הרצועות חזרו. מחכים שיסתובב'); } return; }
+      n++; buzz(8); wiggle(); show(); dirty = true;
+      if (n >= need) { free = true; put(); show(); buzz([80, 40, 80, 40, 200]); strip('', 'השתחררת!', 'רצים ליציאה... תסתכלו בטלוויזיה'); return; }
       if (Date.now() - lastPut > 200) put();
+    }
+    var pov = $('pov');
+    pov.addEventListener('pointerdown', function (ev) { ev.preventDefault(); lx = ev.clientX; ly = ev.clientY; acc = 0; bump(); });
+    pov.addEventListener('pointermove', function (ev) {
+      if (lx == null) return; acc += Math.abs(ev.clientX - lx) + Math.abs(ev.clientY - ly); lx = ev.clientX; ly = ev.clientY;
+      while (acc > 40) { acc -= 40; bump(); }
     });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (e) { pov.addEventListener(e, function () { lx = null; }); });
     aUpd = function () {
       var l = !!G.look, w = !!G.warn;
       if (l && !wasLook) { lookAt = Date.now(); if (!free) buzz([300]); }
-      if (!free && l !== wasLook) $('snm').textContent = l ? 'הוא מסתכל!' : 'לוחצים מהר!';
-      if (!free && w && !wasWarn) $('snm').textContent = 'הוא מסתובב!';
       wasLook = l; wasWarn = w;
-      $('sni').src = l ? 'img/sn_0.png' : 'img/sn_back.png';
-      $('snf').style.display = l && !free ? 'flex' : 'none';
-      $('tap').classList.toggle('stop', l && !free);
+      $('pr').src = l ? 'img/sn_pr1.png' : 'img/sn_pr0.png';
+      $('frz').style.display = l && !free ? 'block' : 'none';
+      $('bang').style.display = w && !l && !free ? 'block' : 'none';
+      if (free || Date.now() - caughtT < 1500) return;
+      if (l) strip('red', 'קפאו!', 'מי שזז חוזר להתחלה');
+      else if (w) strip('yel', 'הוא מסתובב!', 'עוד רגע לעצור');
+      else strip('', 'הוא לא מסתכל', 'שפשפו את המסך כדי להשתחרר');
     };
     aUpd(); show();
-    aTick = setInterval(function () { snTimer(); if (dirty && Date.now() - lastPut > 200) put(); }, 150); snTimer();
+    aTick = setInterval(function () { snTimer(); if (dirty && Date.now() - lastPut > 200) put(); if (caughtT && Date.now() - caughtT > 1500) { caughtT = 0; aUpd(); } }, 150); snTimer();
   }
+  /* 2. lock him up: the corridor behind your door. he runs at you, you slam it. */
   function liveLock(k) {
     sonCss();
-    var lid = G.lid, mine = toArr((G.own || {})[me.id]), shut = {}, wasNear = false;
-    html('<div class="gbar"><p class="ask">כולאים את הבן</p><div class="timer" id="at"></div></div>' +
-      '<p class="snnear" id="snn"></p>' +
-      (mine.length ? '<div class="sndoors">' + mine.map(function (i) { return '<button class="sndoor" data-i="' + i + '">דלת ' + (+i + 1) + '<small id="dl' + i + '">פתוחה</small></button>'; }).join('') + '</div>'
-        : '<div class="panel c"><p>אין לכם דלת הפעם. תצעקו על כולם מתי לסגור!</p></div>') +
-      '<p class="small">סוגרים כשהבן מגיע לדלת שלכם. הדלת נסגרת ל-5 שניות, ואז צריך לחכות עוד 2 שניות. המספר שלה מופיע בטלוויזיה ליד השם שלכם.</p>');
-    Array.prototype.forEach.call(view.querySelectorAll('.sndoor'), function (b) {
-      b.addEventListener('pointerdown', function (ev) {
-        ev.preventDefault(); var i = +b.getAttribute('data-i'), t = Date.now();
-        if (t < (shut[i] || 0) + 2000) return;
-        shut[i] = t + 5000; buzz(40); paint();
-        api('PUT', 'door/' + lid + '/' + me.id, [i, t]).catch(function () {});
-      });
+    var lid = G.lid, mine = toArr((G.own || {})[me.id]).map(Number), shut = {}, wasNear = -1, pick = null;
+    if (!mine.length) {
+      html('<div class="gbar"><p class="ask">שלב 2: לכלוא את הבן</p><div class="timer" id="at"></div></div>' +
+        '<div class="snpov cor"><img src="img/sn_pce.png" alt=""></div><div class="snstrip yel"><b>אין לכם דלת הפעם</b><small>תצעקו על כולם מתי לסגור!</small></div>');
+      aUpd = function () {}; aTick = setInterval(snTimer, 250); snTimer(); return;
+    }
+    html('<div class="gbar"><p class="ask">שלב 2: לכלוא את הבן</p><div class="timer" id="at"></div></div>' +
+      '<div class="snpov cor hasbtn" id="pov"><img id="pc" src="img/sn_pce.png" alt=""><img id="px" src="img/sn_pcx.png" alt="" style="display:none"><div class="sndoorlbl" id="dl"></div></div>' +
+      '<div class="snstrip" id="strip"><b id="sm">המסדרון שלך ריק</b><small id="ss">כשהוא רץ אליך, סוגרים!</small></div>' +
+      '<button class="snshut" id="shut">לסגור</button>' +
+      (mine.length > 1 ? '<div class="snmore" id="more">' + mine.map(function (i) { return '<button data-i="' + i + '">דלת ' + (i + 1) + '</button>'; }).join('') + '</div>' : ''));
+    function nearOf() { var v = (G.near || {})[me.id]; return v ? toArr(v) : null; }
+    function cur() { var nv = nearOf(); if (pick != null) return pick; return nv && mine.indexOf(+nv[1]) >= 0 ? +nv[1] : mine[0]; }
+    $('shut').addEventListener('pointerdown', function (ev) {
+      ev.preventDefault(); var i = cur(), t = Date.now();
+      if (t < (shut[i] || 0) + 2000) return;
+      shut[i] = t + 5000; buzz([60, 30, 120]); paint();
+      api('PUT', 'door/' + lid + '/' + me.id, [i, t]).catch(function () {});
+    });
+    Array.prototype.forEach.call(view.querySelectorAll('#more button'), function (b) {
+      b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); var i = +b.getAttribute('data-i'); pick = pick === i ? null : i; paint(); });
     });
     function paint() {
-      var t = Date.now();
-      mine.forEach(function (i) {
-        var b = view.querySelector('.sndoor[data-i="' + i + '"]'), s = $('dl' + i); if (!b || !s) return;
-        var u = shut[i] || 0, c = t < u ? 'shut' : t < u + 2000 ? 'cd' : '';
-        b.classList.toggle('shut', c === 'shut'); b.classList.toggle('cd', c === 'cd');
-        s.textContent = c === 'shut' ? 'סגורה · ' + Math.ceil((u - t) / 1000) : c === 'cd' ? 'נטענת...' : 'פתוחה';
-      });
+      var t = Date.now(), i = cur(), u = shut[i] || 0, nv = nearOf(), d = nv && +nv[1] === i ? +nv[0] : null;
+      var isShut = t < u, cd = !isShut && t < u + 2000;
+      $('dl').textContent = 'הדלת שלך' + (mine.length > 1 ? ' (' + (i + 1) + ')' : '');
+      $('pc').src = 'img/sn_pc' + (d == null || d > 2 ? 'e' : d) + '.png';
+      $('px').style.display = isShut ? 'block' : 'none';
+      var b = $('shut'); b.disabled = cd; b.textContent = isShut ? Math.ceil((u - t) / 1000) : cd ? '...' : 'לסגור';
+      var e = $('strip');
+      if (isShut) { e.className = 'snstrip red'; $('sm').textContent = 'סגור!'; $('ss').textContent = 'הדלת נפתחת שוב בעוד ' + Math.ceil((u - t) / 1000); }
+      else if (d === 0) { e.className = 'snstrip red'; $('sm').textContent = 'הוא רץ אליך!'; $('ss').textContent = 'סגרו עכשיו!'; }
+      else if (d != null && d <= 2) { e.className = 'snstrip yel'; $('sm').textContent = 'הוא מתקרב...'; $('ss').textContent = 'עוד רגע לסגור'; }
+      else { e.className = 'snstrip'; $('sm').textContent = 'המסדרון שלך ריק'; $('ss').textContent = cd ? 'הדלת נטענת...' : 'כשהוא רץ אליך, סוגרים!'; }
+      Array.prototype.forEach.call(view.querySelectorAll('#more button'), function (bb) { bb.classList.toggle('on', +bb.getAttribute('data-i') === i); });
     }
     aUpd = function () {
-      var near = toArr(G.near).indexOf(me.id) >= 0, e = $('snn');
-      e.textContent = near ? 'הבן ליד הדלת שלך!' : ''; e.classList.toggle('hot', near);
-      if (near && !wasNear) buzz([120, 60, 120]); wasNear = near;
+      var nv = nearOf(), d = nv && mine.indexOf(+nv[1]) >= 0 ? +nv[0] : -1;
+      if (d === 0 && wasNear !== 0) buzz([150, 60, 150]); else if (d === 1 && wasNear !== 1) buzz([40]);
+      wasNear = d; paint();
     };
-    aUpd(); paint();
+    aUpd();
     aTick = setInterval(function () { snTimer(); paint(); }, 200); snTimer();
   }
+  /* 3. take the bridge: your station; the order on your phone is for someone else */
   function liveBridge(k) {
     sonCss();
-    var bid = G.bid, cur = null, seq = 0, lastN = -1;
-    html('<div class="gbar"><p class="ask">משתלטים על החללית</p><div class="timer" id="at"></div></div>' +
+    var bid = G.bid, cur = null, seq = 0, lastN = -1, COLS = ['#E8173A', '#1E8BE0', '#E0559A', '#F08A12'];
+    html('<div class="gbar"><p class="ask">שלב 3: משתלטים על החללית</p><div class="timer" id="at"></div></div>' +
       '<div id="brw" class="snwide"><p class="big">מתחברים לעמדה...</p></div><div class="spbar snwide"><b id="pb" style="width:0"></b></div>');
+    function two(s) { var w = String(s).split(' '); if (w.length < 2) return esc(s); var h = Math.ceil(w.length / 2); return esc(w.slice(0, h).join(' ')) + '<br>' + esc(w.slice(h).join(' ')); }
     function build(v) {
-      $('brw').innerHTML = '<p class="small">העמדה שלכם</p><p class="big">' + esc(v.st || '') + '</p>' +
-        '<div class="snorder" id="bro"><small>תגידו בקול:</small><p id="brt"></p></div>' +
-        '<div class="snbtns">' + toArr(v.c).map(function (c, i) { return '<button class="snbtn" data-k="' + i + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
-        '<p class="small">מישהו אחר יצעק לכם על איזה כפתור ללחוץ. רק אתם יכולים ללחוץ על הכפתורים שלכם.</p>';
+      $('brw').innerHTML = '<div class="snst"><h3>העמדה שלך: ' + esc(v.st || '') + '</h3>' +
+        '<div class="snord" id="bro"><small id="brh"></small><p id="brt"></p></div>' +
+        '<div class="snbtns">' + toArr(v.c).map(function (c, i) { return '<button class="snbtn" data-k="' + i + '" style="background:' + COLS[i % 4] + '">' + two(c) + '</button>'; }).join('') + '</div></div>' +
+        '<p class="small">צועקים את ההוראה בחדר. רק מי שזו העמדה שלו יכול ללחוץ.</p>';
       Array.prototype.forEach.call(view.querySelectorAll('.snbtn'), function (b) {
         b.addEventListener('pointerdown', function (ev) {
-          ev.preventDefault(); seq++; buzz(20); b.classList.add('on'); setTimeout(function () { b.classList.remove('on'); }, 300);
+          ev.preventDefault(); seq++; buzz(20); b.classList.add('on'); setTimeout(function () { b.classList.remove('on'); }, 250);
           api('PUT', 'brp/' + bid + '/' + me.id, [+b.getAttribute('data-k'), seq]).catch(function () {});
         });
       });
@@ -667,7 +715,8 @@
       if (!v || !v.st) return;
       if (!cur) build(v);
       cur = v; var o = $('bro');
-      $('brt').textContent = v.o || '';
+      $('brh').textContent = v.to === me.id ? 'תלחצו בעצמכם:' : 'תגידו ל' + (v.tn || '') + ':';
+      $('brt').textContent = v.w ? 'ללחוץ על ' + v.w : (v.o || '');
       if (lastN >= 0 && (v.n || 0) > lastN) { buzz([60, 40, 60]); o.classList.add('ok'); setTimeout(function () { o.classList.remove('ok'); }, 700); }
       lastN = v.n || 0;
     });
@@ -678,11 +727,11 @@
   }
   function renderSon(ph) {
     sonCss();
-    if (ph === 'son_van') { buzz([200]); html('<p class="huge">🚐</p><p class="big">רגע... מה זה?</p>' + look()); }
+    if (ph === 'son_van') { buzz([200]); html('<img class="px" src="img/sn_van0.png" alt="" style="width:86vw;max-width:340px;image-rendering:pixelated"><p class="big">רגע... מה זה?</p>' + look()); }
     else if (ph === 'son_rant') html('<img class="px" src="img/sn_0.png" alt="" style="width:86px;height:200px"><p class="big">מישהו מאוד כועס...</p>' + look());
-    else if (ph === 'son_bag') { buzz([400, 200, 400]); html('<div class="snbag"><p>שמו לכם שקית על הראש...</p><p class="small" style="color:#F3DDBE">נושמים. מחכים.</p></div>'); }
+    else if (ph === 'son_bag') { buzz([400, 200, 400]); html('<div class="snbag"><img src="img/sn_bagp.png" alt=""><p>שמו לכם שקית על הראש...<br><span style="font-size:16px;color:#C9A878">נושמים. מחכים.</span></p></div>'); }
     else if (ph === 'son_brief') html('<p class="small">ההמשך הסודי</p><p class="big">' + esc(G.he || '') + '</p><div class="panel c"><p>' + esc(G.txt || '') + '</p></div>' + look());
-    else if (ph === 'son_caught') { sfx('snc|' + G.snid, function (a) { a.win(); }); buzz([100, 50, 100]); html('<p class="huge">🔒</p><p class="big">' + (G.self ? 'הבן נכנס לתא בעצמו' : 'הבן במעצר!') + '</p>' + ptsLine() + look()); }
+    else if (ph === 'son_caught') { sfx('snc|' + G.snid, function (a) { a.win(); }); buzz([100, 50, 100]); html('<img class="px" src="img/sn_0.png" alt="" style="width:70px;height:163px"><p class="big">' + (G.self ? 'הבן נכנס לתא בעצמו' : 'הבן במעצר!') + '</p>' + ptsLine() + look()); }
     else if (ph === 'son_home') { spFlash(); html('<p class="huge">🌍</p><p class="big">טסים הביתה!</p>' + ptsLine() + look()); }
     else return false;
     return true;

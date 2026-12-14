@@ -98,7 +98,7 @@
     }
     else if (ph === 'son_lock') {
       var own = g.own || {};
-      loops.push(setInterval(function () { var nr = arr((latest || g).near); each(function (b) { var o = arr(own[b.id]); if (o.length && (nr.indexOf(b.id) >= 0 ? Math.random() < 0.45 : Math.random() < 0.04)) FB.put('door/' + g.lid + '/' + b.id, [rnd(o), Date.now()]); }); }, 700));
+      loops.push(setInterval(function () { var nr = (latest || g).near || {}; each(function (b) { var o = arr(own[b.id]), v = nr[b.id]; if (!o.length) return; if (v && +v[0] === 0 ? Math.random() < 0.5 : Math.random() < 0.03) FB.put('door/' + g.lid + '/' + b.id, [v && +v[0] === 0 ? +v[1] : rnd(o), Date.now()]); }); }, 700));
     }
     else if (ph === 'son_bridge') {
       var bsq = {};
