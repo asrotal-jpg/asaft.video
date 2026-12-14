@@ -3,6 +3,10 @@
   'use strict';
   var FB = window.FAKEFB;
   var NAMES = ['נועה', 'יונתן', 'מאיה', 'עומר', 'שיר', 'גיל', 'תמר', 'רון', 'דנה', 'איתי', 'ליה'];
+  /* ?bots=N plays with N pretend guests (up to 40) */
+  var MORE = ['אורי', 'הילה', 'עידו', 'קרן', 'יואב', 'ענבל', 'אלון', 'רותם', 'נגה', 'בן', 'טל', 'שני', 'עמית', 'הדר', 'ליאור', 'מיכל', 'דור', 'יעל', 'אביב', 'רז', 'שקד', 'אלה', 'גיא', 'נטע', 'אופיר', 'סהר', 'תומר', 'עדי', 'שחר'];
+  var WANT = Math.min(40, +((location.search.match(/[?&]bots=(\d+)/) || [])[1] || 11));
+  NAMES = NAMES.concat(MORE).slice(0, Math.max(1, WANT));
   var SKIN = ['#F1C7A0', '#E0A877', '#C68A5A', '#8D5A3B', '#F5D6BA', '#B07548'];
   var HAIR = ['#2B1A10', '#5A3A1E', '#C9A04A', '#111111', '#8A2E1E', '#6B6B6B', '#D96FA5'];
   function face(i) {

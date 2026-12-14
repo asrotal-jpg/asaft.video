@@ -1223,8 +1223,8 @@
             head(p, sx + (sp.x - sx) * k, sy + (sp.y - sy) * k - Math.sin(Math.PI * k) * 90, 22 + (sp.h - 22) * k);
           } else head(p, sp.x, sp.y, sp.h);
         });
-        /* Asaf belongs to both crowds, so he takes turns driving each bus */
-        var hostBus = HOST && isPresent(HOST) && bi === 0 && key === (Math.floor(t / 4000) % 2 ? 'tlv' : 'jlm');
+        /* Asaf belongs to both crowds, so he drives both buses */
+        var hostBus = HOST && isPresent(HOST) && bi === 0;
         if (hostBus) { var d = MF[name].drv; head(HOST, b.x + (d[0] + d[2] / 2) * b.s, b.y + (d[1] + d[3]) * b.s, d[3] * b.s * 0.6, { nocrown: b.s < 2 }); }
       });
     });
@@ -2177,13 +2177,16 @@
     for (var i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#FFD23F' : '#FF8A3D'; ctx.fillRect(-30 - i * 9 - (Math.floor(t / 60 + i) % 3) * 3, -6 + (i % 3) * 4, 8, 6); }
     P2([[16, -34], [50, -66], [80, -30]], '#FF2E4D');
     P2([[16, 34], [50, 66], [80, 30]], '#FF2E4D');
-    P2([[-14, 0], [20, -34], [200, -20], [250, 0], [200, 20], [20, 34]], '#C2C3C7');
+    P2([[-14, 0], [20, -36], [212, -26], [258, 0], [212, 26], [20, 36]], '#C2C3C7');
     ctx.fillStyle = '#5F574F'; ctx.fillRect(-10, -12, 12, 24);
-    var n = Math.min(ids.length, 7);
+    /* one row of big windows for a small party, two rows of smaller ones (up to 24 faces) for a bigger one */
+    var n = Math.min(ids.length, 24), rows = n > 7 ? 2 : 1, cols = Math.ceil(n / rows), sp = rows > 1 ? Math.min(24, 168 / cols) : 24;
+    var rx = rows > 1 ? Math.min(9, sp / 2 - 1) : 11, ry = rows > 1 ? 11 : 15;
     for (var k = 0; k < n; k++) {
-      var wx = 46 + k * 24;
-      ctx.beginPath(); ctx.ellipse(wx, 0, 11, 15, 0, 0, Math.PI * 2); ctx.fillStyle = '#BFEFFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
-      ctx.save(); ctx.beginPath(); ctx.ellipse(wx, 0, 10, 14, 0, 0, Math.PI * 2); ctx.clip(); shipFace(ids[k], wx, 1 + Math.sin(t / 200 + k) , 22); ctx.restore();
+      var row = rows > 1 ? k % 2 : 0, col = rows > 1 ? Math.floor(k / 2) : k;
+      var wx = 46 + col * sp + (row ? sp / 2 : 0), wy = rows > 1 ? (row ? 11 : -11) : 0;
+      ctx.beginPath(); ctx.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = '#BFEFFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(wx, wy, rx - 1, ry - 1, 0, 0, Math.PI * 2); ctx.clip(); shipFace(ids[k], wx, wy + 1 + Math.sin(t / 200 + k), ry * 2 - 6); ctx.restore();
     }
     ctx.restore();
   }
