@@ -315,9 +315,9 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
         var opts = function (dlg) {
           return { baseOptions: { modelAssetPath: model, delegate: dlg }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true };
         };
-        return v.mp.ImageSegmenter.createFromOptions(v.files, opts('GPU')).catch(function () {
-          return v.mp.ImageSegmenter.createFromOptions(v.files, opts('CPU'));
-        });
+        /* CPU: the masks come back as plain arrays. With GPU, reading them needs WebGL,
+           which fails on some phones and browsers ("activeTexture" of undefined) */
+        return v.mp.ImageSegmenter.createFromOptions(v.files, opts('CPU'));
       }).then(function (s) { return { s: s, kind: kind }; })
         .then(function (x) { diag(kind + ' ready'); return x; })
         .catch(function (e) { console.warn('segmenter unavailable: ' + kind, e); diag(kind + ' failed: ' + e); return null; });
