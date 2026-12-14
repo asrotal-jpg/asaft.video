@@ -2169,8 +2169,11 @@
       Object.keys(v).forEach(function (p) { if (!before[p] && isPresent(p) && G.tk.length) joinLate(p); });
     }, onErr);
     var lastNext = null;
-    db.listen('host/next', function (v) { if (lastNext !== null && v !== lastNext) next(); lastNext = v == null ? 0 : v; }, onErr);
+    var onNext = function (v) { if (lastNext !== null && v != null && v !== lastNext) next(); if (v != null || lastNext === null) lastNext = v == null ? 0 : v; };
+    db.listen('host/next', onNext, onErr);
     arListen(onErr);
+    /* backup: ask the server every 2s too, in case the live stream stalls */
+    setInterval(function () { if (lastNext !== null) db.get('host/next').then(onNext).catch(function () {}); }, 2000);
   }
 
   /* ============================================================ loop */

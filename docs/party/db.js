@@ -34,9 +34,21 @@
         try { s.cb(getAt(m.tree, s.p)); } catch (e) { console.error(e); }
       });
     }
+    var lastEv = 0, wd = null;
+    function reopen() { try { m.es.close(); } catch (e) {} m.es = null; setTimeout(open, 800); }
     function open() {
-      m.es = new EventSource(base + '/.json');
-      m.es.onerror = function () { m.subs.forEach(function (s) { if (s.live && s.onErr) s.onErr(); }); };
+      if (m.es) return;
+      m.es = new EventSource(base + '/.json'); lastEv = Date.now();
+      m.es.onerror = function () {
+        m.subs.forEach(function (s) { if (s.live && s.onErr) s.onErr(); });
+        if (m.es && m.es.readyState === 2) reopen();
+      };
+      ['keep-alive', 'cancel', 'auth_revoked'].forEach(function (n) {
+        m.es.addEventListener(n, function () { lastEv = Date.now(); if (n !== 'keep-alive') reopen(); });
+      });
+      if (!wd) wd = setInterval(function () { if (m.es && Date.now() - lastEv > 45000) reopen(); }, 5000);
+      m.es.addEventListener('put', function (e) { lastEv = Date.now(); });
+      m.es.addEventListener('patch', function (e) { lastEv = Date.now(); });
       m.es.addEventListener('put', function (e) {
         var d = JSON.parse(e.data); m.tree = setAt(m.tree, d.path, d.data); m.ready = true; fire([norm(d.path)]);
       });

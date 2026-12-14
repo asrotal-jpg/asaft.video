@@ -505,7 +505,7 @@
     if (popDone[G.round]) return; popDone[G.round] = 1;
     var d = document.createElement('div'); d.className = 'modal'; d.id = 'spop';
     d.innerHTML = '<div class="panel"><h3>🤫 סוד זה סוד</h3><p>אם עולה סוד שלכם, אל תגלו גם לחברי הקבוצה.</p>' +
-      '<p>הקבוצה שלכם לא מנחשת את הסודות של עצמה, אז זה לא יעזור לה, וזה רק הורס את ההפתעה.</p><p>תצביעו כרגיל, שלא יחשדו.</p>' +
+      '<p>הקבוצה שלכם כן מצביעה על הסוד שלכם, אבל לא מקבלת נקודות על ההצבעה הזאת. אז לגלות לא יעזור לה, וזה רק הורס את ההפתעה.</p><p>תצביעו כרגיל, שלא יחשדו.</p>' +
       '<button class="btn" id="spok">הבנתי</button></div>';
     document.body.appendChild(d); buzz(60);
     $('spok').addEventListener('click', function () { d.remove(); });
