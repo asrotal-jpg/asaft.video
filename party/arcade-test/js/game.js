@@ -2042,7 +2042,7 @@
     db.listen('host/cmd', function (v) { var t = v && v.t; if (lastCmd !== null && t && t !== lastCmd) hostCmd(v.c); lastCmd = t || 0; }, onErr);
   }
   function arDemoSetup() {
-    addPlayer('demo0', { name: 'אסף', group: 'bezalel', head: demoFace(0) });
+    addPlayer('demo0', { name: 'אסף', group: 'bezalel', head: window.SF_ASAF_HEAD || demoFace(0) });
     (CONTENT.r2 || []).forEach(function (q) { if (/^d2_/.test(q.id)) q.src = q.owners.map(function (o) { return 'd1_' + o.slice(4); }); });
   }
   function demoMenu(mqid) {
