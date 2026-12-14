@@ -1990,7 +1990,7 @@
       bg('bg_pool');
       var self = this, n = Object.keys(G.votes || {}).filter(isPresent).length;
       if (n > this.lastN) { SFX.clink(); this.lastN = n; }
-      this.cnt.textContent = n + ' הצביעו · ההצבעה אנונימית';
+      this.cnt.textContent = n + ' הצביעו · ההצבעה אנונימית · מי שמצביע/ה כמו הרוב מקבל/ת +20';
       for (var i = 0; i < n; i++) { var row = Math.floor(i / 10); spr('cup', W / 2 - 110 + (i % 10) * 22 + row * 11, 300 - row * 26, { s: 2 }); }
       this.ids.forEach(function (p, i) { var s = self.pos[p]; head(p, s.x, s.y - (Math.floor(t / 400 + i) % 2) * 2, 40); });
       earlyEnd(this, this.ids.filter(isPresent), function (p) { return (G.votes || {})[p] != null; });
@@ -2016,9 +2016,11 @@
         if (!win.length) { title('אף אחד לא נבחר', 150); return; }
         self.win = win; self.splash = now(); SFX.splash(); setTimeout(SFX.gulp, 500); setTimeout(SFX.cheer, 900);
         win.forEach(function (p) { AR.drinkN[p] = (AR.drinkN[p] || 0) + 1; });
+        var maj = Object.keys(r.votes).filter(function (p) { return isPresent(p) && win.indexOf(r.votes[p]) >= 0 && r.votes[p] !== p; });
+        addPts(maj, 20); maj.forEach(function (p) { if (G.teams[p] && G.score[G.teams[p]] != null) G.score[G.teams[p]] += 20; });
         title(win.length > 1 ? 'תיקו! לחיים ושותים יחד!' : 'לגימה!', 120, 'font-size:40px;color:#FF77A8');
-        sub(win.map(function (p) { return '<b>' + esc(nm(p)) + '</b> · נבחר/ה ' + AR.drinkN[p] + ' ' + (AR.drinkN[p] === 1 ? 'פעם' : 'פעמים') + ' הערב'; }).join('<br>'), 330, 'font-size:15px');
-        pub({ did: r.did, text: r.q, cnt: cnt, win: win, done: true, times: win.map(function (p) { return AR.drinkN[p]; }) });
+        sub(win.map(function (p) { return '<b>' + esc(nm(p)) + '</b> · נבחר/ה ' + AR.drinkN[p] + ' ' + (AR.drinkN[p] === 1 ? 'פעם' : 'פעמים') + ' הערב'; }).join('<br>') + (maj.length ? '<br><b dir="ltr">+20</b> ל-' + maj.length + ' שהצביעו כמו הרוב' : ''), 330, 'font-size:15px');
+        pub({ did: r.did, text: r.q, cnt: cnt, win: win, done: true, maj: maj, times: win.map(function (p) { return AR.drinkN[p]; }) });
       });
     },
     skip: function () { this.next(); },

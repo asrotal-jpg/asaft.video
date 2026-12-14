@@ -446,7 +446,7 @@
     var did = G.did, faces = toArr(G.faces).filter(function (p) { return p !== me.id; });
     html('<div class="gbar"><p class="small">' + (G.bq ? 'שאלת יום ההולדת' : 'שאלה ' + G.qn + ' מתוך ' + G.qt) + '</p><div class="timer" id="at"></div></div>' +
       '<div class="secret">' + esc(G.text) + '</div><div class="grid" id="dg">' + faces.map(function (p) { return faceBtn(p); }).join('') + '</div>' +
-      '<p class="small">ההצבעה אנונימית. מי שנבחר/ה הכי הרבה שותה.</p>');
+      '<p class="small">ההצבעה אנונימית. מי שנבחר/ה הכי הרבה שותה, ומי שהצביע/ה כמו הרוב מקבל/ת <bdi dir="ltr">+20</bdi>.</p>');
     $('dg').addEventListener('click', function (e) {
       var b = e.target.closest('.face'); if (!b || aTimer(k) === 0) return;
       var p = b.getAttribute('data-p'); buzz(15); if (window.SFAUDIO) SFAUDIO.select();
@@ -492,7 +492,7 @@
       if (mineW) { buzz([100, 60, 100]); sfx('dr|' + G.did, function (a) { a.lose(); }); }
       html('<div class="secret">' + esc(G.text) + '</div>' +
         (w.length ? '<div class="ofaces">' + w.map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div><p class="big">' + (mineW ? '🍹 זה את/ה! לגימה!' : w.map(function (p) { return esc(nameOf(p)); }).join(' ו') + ' שותים!') + '</p>'
-          : '<p class="big">אף אחד לא נבחר</p>') + look());
+          : '<p class="big">אף אחד לא נבחר</p>') + (toArr(G.maj).indexOf(me.id) >= 0 ? '<p>הצבעת כמו הרוב</p>' + ptsHtml(20) : '') + look());
     }
     else return false;
     return true;
