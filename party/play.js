@@ -173,7 +173,13 @@
     sfx('teams|' + t, function (a) { a.coin(); });
     html('<p class="small">' + (G.gname ? esc(G.gname) + ': ' : '') + 'הקבוצה שלכם</p>' + badge(t, true) +
       '<div class="mates">' + mates(t).map(function (p) { return '<div class="mate"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></div>'; }).join('') + '</div>' +
-      '<div class="panel c"><p class="small">בכל סיבוב תצביעו כל אחד בטלפון שלו. התשובה של הקבוצה היא מה שרוב הקבוצה בחרה, אז כדאי לדבר ביניכם.</p></div>');
+      '<div class="panel c"><p class="small">' + teamTip() + '</p></div>');
+  }
+  function teamTip() {
+    var g = G.game;
+    if (g === 'sumo') return 'כל הלחיצות של חברי הקבוצה נספרות ביחד.';
+    if (g && g !== 'sf') return 'כל אחד משחק בטלפון שלו, והנקודות הולכות לקבוצה.';
+    return 'בכל סיבוב תצביעו כל אחד בטלפון שלו. התשובה של הקבוצה היא מה שרוב הקבוצה בחרה, אז כדאי לדבר ביניכם.';
   }
   function renderIntro() {
     var r = G.round;
@@ -391,7 +397,7 @@
     faces.forEach(getHead);
     var cells = ''; for (var c = 0; c < 9; c++) cells += '<button class="hole" data-c="' + c + '"><img class="px" alt=""><i></i></button>';
     html('<div class="gbar"><p class="ask" id="wsc">0 נקודות</p><div class="timer" id="at"></div></div><div class="wgrid" id="wg">' + cells + '</div>' +
-      '<p class="small">פרצוף מקבוצה אחרת +10 · חבר/ה לקבוצה −20 · אסף +50</p>');
+      '<p class="small">פרצוף מקבוצה אחרת <bdi dir="ltr">+10</bdi> · חבר/ה לקבוצה <bdi dir="ltr">−20</bdi> · אסף <bdi dir="ltr">+50</bdi></p>');
     var holes = view.querySelectorAll('.hole');
     function active(c, e) { for (var i = 0; i < sched.length; i++) { var o = sched[i]; if (o[0] === c && e >= o[2] && e <= o[2] + o[3]) return i; } return -1; }
     function paint() {
@@ -410,7 +416,7 @@
       if (i < 0 || done[i] || aTimer(k) === 0) return;
       var p = faces[sched[i][1]]; if (p === me.id) return;
       done[i] = 1; var v = whackPts(p); rec.p += v; rec.h[p] = (rec.h[p] || 0) + 1; dirty = true;
-      h.classList.add('hit'); h.querySelector('i').textContent = (v > 0 ? '+' : '−') + Math.abs(v);
+      h.classList.add('hit'); h.querySelector('i').dir = 'ltr'; h.querySelector('i').textContent = (v > 0 ? '+' : '−') + Math.abs(v);
       buzz(v > 0 ? 25 : [40, 30, 40]); if (window.SFAUDIO) (v > 0 ? SFAUDIO.select() : SFAUDIO.buzz());
       $('wsc').textContent = rec.p + ' נקודות';
       setTimeout(function () { h.classList.remove('hit'); h.querySelector('i').textContent = ''; shown[c] = null; }, 450);
@@ -472,7 +478,7 @@
       if (s2) sfx('so|' + b.id, function (a) { if (won) a.win(); else a.lose(); });
       html('<p class="big">' + esc(sideName(G.win)) + ' ניצחו!</p>' + (s2 ? ptsHtml(won ? G.pts : 0) : '') + ptsLine() + look());
     }
-    else if (ph === 'whack_who') html('<p class="big">הכה את הפרצוף!</p><div class="panel c"><p>פרצופים קופצים מהארגזים, בטלפון ובמסך. מכים עם האצבע, 45 שניות.</p><p>פרצוף מקבוצה אחרת +10<br>חבר/ה לקבוצה −20<br>אסף +50</p></div>' + look());
+    else if (ph === 'whack_who') html('<p class="big">הכה את הפרצוף!</p><div class="panel c"><p>פרצופים קופצים מהארגזים, בטלפון ובמסך. מכים עם האצבע, 45 שניות.</p><p>פרצוף מקבוצה אחרת <bdi dir="ltr">+10</bdi><br>חבר/ה לקבוצה <bdi dir="ltr">−20</bdi><br>אסף <bdi dir="ltr">+50</bdi></p></div>' + look());
     else if (ph === 'whack_end') html('<p class="big">הכי חטפו</p><div class="ofaces">' + toArr(G.top).map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div>' +
       (G.best ? '<p>מלך/ת הפטיש: <b>' + esc(nameOf(G.best)) + '</b> · ' + G.bestPts + '</p>' : '') + ptsLine() + look());
     else if (ph === 'half_rev') {

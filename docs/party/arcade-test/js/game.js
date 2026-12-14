@@ -1605,7 +1605,7 @@
       SFX.ko(); shake = now(); at(700, function () { SFX.win(); });
       SFX.cheer();
       title(bt.bonus ? (o.win === 'host' ? 'אסף הענק ניצח את כולם!' : 'כולם הפילו את אסף!') : sideSpan(o.win) + (bt.fin ? ' אלופי הסומו!' : ' ניצחו!'), 22);
-      sub('+' + v + ' לכל מי שבצד המנצח', 64);
+      sub('<b dir="ltr">+' + v + '</b> לכל מי שבצד המנצח', 64);
     },
     draw: function (t) {
       var st = {}; st[this.o.win] = 'won'; st[this.o.lose] = 'lost';
@@ -1630,7 +1630,7 @@
       G.phase = 'whack_who'; pub();
       title('הכה את הפרצוף!', 20);
       sub('פרצופים קופצים מהארגזים. מכים בטלפון, 45 שניות.', 64);
-      sub('פרצוף מקבוצה אחרת <b>+10</b> · חבר/ה לקבוצה <b>−20</b> · אסף <b>+50</b>', 90);
+      sub('פרצוף מקבוצה אחרת <b dir="ltr">+10</b> · חבר/ה לקבוצה <b dir="ltr">−20</b> · אסף <b dir="ltr">+50</b>', 90);
     },
     draw: function (t) {
       bg('bg_market', 0.45);
@@ -1672,7 +1672,7 @@
       pub({ wid: this.wid, faces: this.faces, sched: this.sched, lead: lead, secs: s, ends: Date.now() + s * 1000 + lead });
       if (whackSub) whackSub.close();
       whackSub = db.listen('whack/' + this.wid, function (v) { self.recv(v || {}); });
-      el('asub', 'פרצוף מקבוצה אחרת <b>+10</b><br>חבר/ה לקבוצה <b>−20</b><br>אסף <b>+50</b>', 'top:70px;left:8px;right:auto;width:140px;text-align:right;font-size:12px');
+      el('asub', 'פרצוף מקבוצה אחרת <b dir="ltr">+10</b><br>חבר/ה לקבוצה <b dir="ltr">−20</b><br>אסף <b dir="ltr">+50</b>', 'top:70px;left:8px;right:auto;width:140px;text-align:right;font-size:12px');
       if (DEMO) {
         var mine = {};
         demoLoop('whack_go', 160, function () {
