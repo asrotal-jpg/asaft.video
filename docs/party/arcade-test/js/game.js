@@ -1223,7 +1223,8 @@
             head(p, sx + (sp.x - sx) * k, sy + (sp.y - sy) * k - Math.sin(Math.PI * k) * 90, 22 + (sp.h - 22) * k);
           } else head(p, sp.x, sp.y, sp.h);
         });
-        var hostBus = HOST && isPresent(HOST) && bi === 0 && key === (P[HOST] && P[HOST].group === 'bezalel' ? 'jlm' : 'tlv');
+        /* Asaf belongs to both crowds, so he takes turns driving each bus */
+        var hostBus = HOST && isPresent(HOST) && bi === 0 && key === (Math.floor(t / 4000) % 2 ? 'tlv' : 'jlm');
         if (hostBus) { var d = MF[name].drv; head(HOST, b.x + (d[0] + d[2] / 2) * b.s, b.y + (d[1] + d[3]) * b.s, d[3] * b.s * 0.6, { nocrown: b.s < 2 }); }
       });
     });
@@ -1797,13 +1798,14 @@
     var host = HOST && isPresent(HOST) && P[HOST], n = host ? 7 : 8, rounds = [];
     for (var i = 0; i < n && L.length && R.length; i++) { var a = L[i % L.length], b = R[i % R.length]; if (a !== b) rounds.push({ a: a, b: b }); }
     if (host) {
-      var hb = P[HOST].group === 'bezalel', other = same ? ids : hb ? R : L;
-      if (other.length) { var o = other[Math.floor(Math.random() * other.length)]; rounds.push(hb || same ? { a: HOST, b: o, asaf: 1 } : { a: o, b: HOST, asaf: 1 }); }
+      /* Asaf is from both Jerusalem and the centre: his half goes on either side, with anyone */
+      var hb = Math.random() < 0.5;
+      if (ids.length) { var o = ids[Math.floor(Math.random() * ids.length)]; rounds.push(hb ? { a: HOST, b: o, asaf: 1 } : { a: o, b: HOST, asaf: 1 }); }
     }
     var all2 = presentIds();
     HF = { rounds: rounds, i: 0, tot: {}, same: same,
-      L: same ? all2 : all2.filter(function (p) { return P[p].group === 'bezalel'; }),
-      R: same ? all2 : all2.filter(function (p) { return P[p].group !== 'bezalel'; }) };
+      L: same ? all2 : all2.filter(function (p) { return isHost(p) || P[p].group === 'bezalel'; }),
+      R: same ? all2 : all2.filter(function (p) { return isHost(p) || P[p].group !== 'bezalel'; }) };
     playM('half');
     if (!rounds.length) { toast('צריך לפחות שני שחקנים עם תמונה'); endGame('half', 'חצי חצי: לא היו מספיק שחקנים'); return; }
     go('half_go');
@@ -1825,7 +1827,7 @@
     return (store[bs] = s);
   }
   var HSCALE = 1.6;
-  function cityOf(p) { return CITY[P[p] && P[p].group === 'bezalel' ? 'bezalel' : 'home']; }
+  function cityOf(p) { return isHost(p) ? 'ירושלים ומהמרכז' : CITY[P[p] && P[p].group === 'bezalel' ? 'bezalel' : 'home']; }
   S.half_go = Object.assign({}, timed, {
     enter: function () {
       var self = this, rd = this.rd = HF.rounds[HF.i], s = secs(15);
