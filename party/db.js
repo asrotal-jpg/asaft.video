@@ -35,21 +35,28 @@
       });
     }
     var lastEv = 0, wd = null;
-    function reopen() { try { m.es.close(); } catch (e) {} m.es = null; setTimeout(open, 800); }
+    function reopen(why) {
+      /* leave a note in the database so a stall can be looked at afterwards */
+      try { fetch(base + '/diag.json', { method: 'POST', body: JSON.stringify({ t: Date.now(), why: why || '?', quiet: Date.now() - lastEv, ua: navigator.userAgent.slice(0, 60) }) }).catch(function () {}); } catch (e) {}
+      try { m.es.close(); } catch (e) {} m.es = null; setTimeout(open, 800);
+    }
     function open() {
       if (m.es) return;
       m.es = new EventSource(base + '/.json'); lastEv = Date.now();
       m.es.onerror = function () {
         m.subs.forEach(function (s) { if (s.live && s.onErr) s.onErr(); });
-        if (m.es && m.es.readyState === 2) reopen();
+        if (m.es && m.es.readyState === 2) reopen('closed');
       };
       ['keep-alive', 'cancel', 'auth_revoked'].forEach(function (n) {
-        m.es.addEventListener(n, function () { lastEv = Date.now(); if (n !== 'keep-alive') reopen(); });
+        m.es.addEventListener(n, function () { lastEv = Date.now(); if (n !== 'keep-alive') reopen(n); });
       });
-      /* a stream can stall without an error. Two checks: no keep-alive for 45s, or our own write never came back within 6s */
+      /* a stream can stall without an error. Two checks: our own write (or a ping after 25s of quiet) never came back within 6s */
       if (!wd) wd = setInterval(function () {
         var t = Date.now();
-        if (m.es && (t - lastEv > 45000 || (m.wrote && m.wrote > lastEv && t - m.wrote > 6000))) { m.wrote = 0; reopen(); }
+        if (!m.es) return;
+        if (m.wrote && m.wrote > lastEv && t - m.wrote > 6000) { m.wrote = 0; reopen('noecho'); return; }
+        /* quiet for 25s: write a tiny ping, and the check above sees whether it comes back */
+        if (t - lastEv > 25000 && !(m.wrote > lastEv)) { m.wrote = t; fetch(base + '/ping.json', { method: 'PUT', body: String(t) }).catch(function () {}); }
       }, 2000);
       m.es.addEventListener('put', function (e) { lastEv = Date.now(); });
       m.es.addEventListener('patch', function (e) { lastEv = Date.now(); });
