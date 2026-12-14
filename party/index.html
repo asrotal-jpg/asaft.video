@@ -356,7 +356,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   }
   /* is this pixel part of the person? 'both': hair or face by mc, or person by bin that mc doesn't call
      background or clothes (so a pillow mc mistakes for skin, or clothes bin calls person, stay out).
-     fb (from faceBox): besides hair and face, only ears and a short neck stay, so bare shoulders and chest drop out */
+     fb (from faceBox): besides hair and face only a short neck stays, so pillows, bare shoulders and chest drop out */
   function keepAt(M, mode, x, y, sw, sh, fb) {
     var b = M.bin, c = M.mc, pb = 0, head = 0, notBg = 0;
     if (b) pb = b.p[Math.min(b.h - 1, (y * b.h / sh) | 0) * b.w + Math.min(b.w - 1, (x * b.w / sw) | 0)];
@@ -366,10 +366,9 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     if (!(mode === 'both' ? pb >= 0.5 && notBg >= 0.5 : notBg >= 0.5)) return false;
     var u = (x + 0.5) / sw, v = (y + 0.5) / sh;
     if (!fb) return true;
-    /* upper part of the face: out to the ears. lower part and below: only a neck (shoulders often rise to the beard) */
-    var du = Math.abs(u - fb.cx) / fb.w;
-    if (v < fb.chin - 0.35 * fb.h) return du <= 0.65;
-    return du <= 0.3 && v <= fb.chin + 0.3 * fb.h;
+    /* besides hair and face, only a short neck under the face. Pillows and sheets right by the face, and
+       shoulders that rise to the beard, are sometimes "person" to both models, so nothing else comes in */
+    return v >= fb.chin - 0.35 * fb.h && v <= fb.chin + 0.3 * fb.h && Math.abs(u - fb.cx) <= 0.3 * fb.w;
   }
   /* the face skin mc sees inside the oval: its middle, width and where the chin is (as fractions of the crop) */
   function faceBox(c, m) {
