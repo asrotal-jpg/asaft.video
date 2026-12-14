@@ -2980,7 +2980,7 @@
       var sizes = [[3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [5, 5], [6, 5], [7, 5], [7, 6], [8, 6]], g = sizes[sizes.length - 1];
       for (var i = 0; i < sizes.length; i++) { var c = sizes[i][0], r = sizes[i][1]; if (r * (c - 1) + c * (r - 1) >= n) { g = sizes[i]; break; } }
       var C = this.C = g[0], R = this.R = g[1];
-      this.nodes = []; for (var r2 = 0; r2 < R; r2++) for (var c2 = 0; c2 < C; c2++) this.nodes.push({ x: 236 + c2 * (500 / (C - 1)), y: 112 + r2 * (296 / (R - 1)), c: c2, r: r2 });
+      this.nodes = []; for (var r2 = 0; r2 < R; r2++) for (var c2 = 0; c2 < C; c2++) this.nodes.push({ x: 236 + c2 * (470 / (C - 1)), y: 104 + r2 * (266 / (R - 1)), c: c2, r: r2 });
       this.cell = { x: 92, y: this.nodes[0].y };
       this.edges = [];
       for (var r3 = 0; r3 < R; r3++) for (var c3 = 0; c3 < C; c3++) {
@@ -3072,7 +3072,7 @@
       ctx.fillStyle = '#C2C3C7'; for (var bx = cx - 52; bx < cx + 40; bx += 12) ctx.fillRect(bx, cy - 46, 3, 92);
       ctx.fillStyle = '#000'; for (var bx2 = cx - 49; bx2 < cx + 40; bx2 += 12) ctx.fillRect(bx2, cy - 46, 1, 92);
       if (!this.ttl) this.ttl = el('atitle', 'שלב 2: לכלוא את הבן', 'top:10px;font-size:28px;left:120px;right:120px;color:#FF77A8');
-      snTxt('אדום = דלת סגורה. הוא בורח רק לאן שפתוח.', W / 2 + 60, H - 12, 14, '#FFF4E0', 'center', 700);
+      snTxt('אדום = דלת סגורה. הוא בורח רק לאן שפתוח', 100, H - 30, 13, '#FFF4E0', 'center', 700);
       var left = timerTick(this); timerNum(left);
       if (!this.paused && (left <= 0 || (this.endAt && t > this.endAt))) this.finish();
     },
