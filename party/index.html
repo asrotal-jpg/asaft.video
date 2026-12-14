@@ -263,7 +263,8 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
     window.scrollTo(0, 0);
-    if (id === 's-selfie') loadSeg();
+    /* start loading the models already at the name screen, so the big one is usually ready by the selfie */
+    if (id === 's-name' || id === 's-selfie') loadSeg();
   }
   function modal(title, text) {
     if (window.SFAUDIO) SFAUDIO.alert();
@@ -354,14 +355,32 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     return M;
   }
   /* is this pixel part of the person? 'both': hair or face by mc, or person by bin that mc doesn't call
-     background or clothes (so a pillow mc mistakes for skin, or clothes bin calls person, stay out) */
-  function keepAt(M, mode, x, y, sw, sh) {
+     background or clothes (so a pillow mc mistakes for skin, or clothes bin calls person, stay out).
+     fb (from faceBox): below the chin only hair and a short neck stay, so bare shoulders and chest drop out */
+  function keepAt(M, mode, x, y, sw, sh, fb) {
     var b = M.bin, c = M.mc, pb = 0, head = 0, notBg = 0;
     if (b) pb = b.p[Math.min(b.h - 1, (y * b.h / sh) | 0) * b.w + Math.min(b.w - 1, (x * b.w / sw) | 0)];
+    if (mode === 'bin') return pb >= 0.5;
     if (c) { var i = Math.min(c.h - 1, (y * c.h / sh) | 0) * c.w + Math.min(c.w - 1, (x * c.w / sw) | 0); head = c.hair[i] + c.face[i]; notBg = 1 - c.bg[i] - c.cl[i]; }
-    if (mode === 'both') return head >= 0.5 || (pb >= 0.5 && notBg >= 0.5);
-    if (mode === 'mc') return notBg >= 0.5;
-    return pb >= 0.5;
+    if (head >= 0.5) return true;
+    if (!(mode === 'both' ? pb >= 0.5 && notBg >= 0.5 : notBg >= 0.5)) return false;
+    var u = (x + 0.5) / sw, v = (y + 0.5) / sh;
+    if (fb && v > fb.chin) return Math.abs(u - fb.cx) <= 0.3 * fb.w && v <= fb.chin + 0.3 * fb.h;
+    return true;
+  }
+  /* the face skin mc sees inside the oval: its middle, width and where the chin is (as fractions of the crop) */
+  function faceBox(c, m) {
+    var xs = [], ys = [], k = 1 + 2 * m;
+    for (var y = 0; y < c.h; y++) for (var x = 0; x < c.w; x++) {
+      var ex = ((x + 0.5) / c.w - 0.5) * k * 2, ey = ((y + 0.5) / c.h - 0.5) * k * 2;
+      if (ex * ex + ey * ey <= 1 && c.face[y * c.w + x] >= 0.5) { xs.push(x); ys.push(y); }
+    }
+    if (xs.length < 60) return null;
+    var num = function (p, r) { return p - r; };
+    xs.sort(num); ys.sort(num);
+    var at = function (a, f) { return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
+    var x0 = at(xs, 0.03), x1 = at(xs, 0.97) + 1, y0 = at(ys, 0.02), y1 = at(ys, 0.98) + 1;
+    return { cx: (x0 + x1) / 2 / c.w, w: (x1 - x0) / c.w, chin: y1 / c.h, h: (y1 - y0) / c.h };
   }
   /* keep the biggest piece (the head), and fill holes inside it (eyes, teeth, glare) */
   function tidy(a, W, H) {
@@ -463,15 +482,15 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     if (wc) {
       var sw = wc.c.width, sh = wc.c.height, m = CUTM;
       var ocx = sw / 2, ocy = sh / 2, orx = sw / (2 * (1 + 2 * m)), ory = sh / (2 * (1 + 2 * m));
-      var a = new Uint8Array(sw * sh);
+      var a = new Uint8Array(sw * sh), fb = mode !== 'bin' && M.mc ? faceBox(M.mc, m) : null;
       for (var y = 0; y < sh; y++) for (var x = 0; x < sw; x++) {
         var ex = (x + 0.5 - ocx) / orx, ey = (y + 0.5 - ocy) / ory;
         /* above the mouth: hair and ears may stick out of the oval; below: the oval cuts the shoulders */
         var allow = ey < 0.3 ? (ex / 1.35) * (ex / 1.35) + ((ey + 0.05) / 1.3) * ((ey + 0.05) / 1.3) <= 1 : ex * ex + ey * ey <= 1.02;
-        a[y * sw + x] = allow && keepAt(M, mode, x, y, sw, sh) ? 1 : 0;
+        a[y * sw + x] = allow && keepAt(M, mode, x, y, sw, sh, fb) ? 1 : 0;
       }
       var td = tidy(a, sw, sh), ovalA = Math.PI * orx * ory, fill = td.n / ovalA;
-      diag(mode + ': head = ' + Math.round(100 * fill) + '% of the oval');
+      diag(mode + ': head = ' + Math.round(100 * fill) + '% of the oval' + (fb ? ', neck limit on' : ''));
       if (fill < 0.25 || fill > 1.9) return null;
       var x0 = sw, x1 = -1, y0 = sh, y1 = -1;
       for (var y4 = 0; y4 < sh; y4++) for (var x4 = 0; x4 < sw; x4++) if (td.a[y4 * sw + x4]) {
