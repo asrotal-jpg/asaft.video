@@ -48,16 +48,22 @@
     } catch (e) { music.volume = 0.35; }
     return music;
   }
+  /* phones allow sound only after the first touch: try right away (some browsers allow it),
+     then on every kind of first touch until the music is really playing */
+  var EVTS = ['pointerup', 'touchend', 'click', 'keydown'];
+  function unhook() { EVTS.forEach(function (e) { document.removeEventListener(e, onGesture, true); }); }
   function playMusic() {
     if (!musicOK || muted || !wanted) return;
-    var p = track().play(); if (p && p.catch) p.catch(function () {});
+    var c = ctx(), p = track().play();
+    if (p && p.then) p.then(function () { if (!c || c.state === 'running') unhook(); }).catch(function () {});
   }
   function stopMusic() { if (music) music.pause(); }
-  function first() {
-    document.removeEventListener('pointerdown', first, true);
+  function onGesture(e) {
+    if (e && e.target && e.target.closest && e.target.closest('.mute')) return;
     ctx(); wanted = true; playMusic();
   }
-  document.addEventListener('pointerdown', first, true);
+  EVTS.forEach(function (e) { document.addEventListener(e, onGesture, true); });
+  try { var c0 = ctx(); if (c0 && c0.state === 'running') { wanted = true; playMusic(); } } catch (e) {}
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { if (music && !music.paused) { music.pause(); resume = true; } }
     else if (resume) { resume = false; playMusic(); }
@@ -85,6 +91,7 @@
 
   window.SFAUDIO = Object.assign(A, {
     allowMusic: function (ok) { musicOK = !!ok; if (!ok) stopMusic(); else playMusic(); },
-    muted: function () { return muted; }
+    muted: function () { return muted; },
+    playing: function () { return !!music && !music.paused && (!AC || AC.state === 'running'); }
   });
 })();
