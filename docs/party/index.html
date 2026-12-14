@@ -13,6 +13,7 @@
 <meta name="theme-color" content="#120B2E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -39,23 +40,26 @@ p{margin:0;font-size:18px;line-height:1.55;font-weight:500}
 .btn.alt{background:#2A1B54;box-shadow:inset 0 -6px 0 #1A1036,inset 0 4px 0 #4A3A80,0 6px 0 #000;text-shadow:none;font-size:18px}
 .btn[disabled]{filter:grayscale(.8) brightness(.7)}
 .row{display:flex;gap:12px;width:100%}
-.names{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
-.name{appearance:none;border:3px solid #000;background:#2A1B54;color:#FFF4E0;font:700 17px/1.1 Rubik,sans-serif;
-  padding:12px 4px;cursor:pointer;box-shadow:inset 0 -4px 0 #1A1036}
-.name.sel{background:#FFE14A;color:#1B1B3A;box-shadow:inset 0 -4px 0 #C49A00}
+.choice{appearance:none;flex:1;border:3px solid #000;background:#2A1B54;color:#FFF4E0;font:700 18px/1.1 Rubik,sans-serif;
+  padding:14px 6px;cursor:pointer;box-shadow:inset 0 -4px 0 #1A1036}
+.choice.sel{background:#FFE14A;color:#1B1B3A;box-shadow:inset 0 -4px 0 #C49A00}
 label{display:block;font-weight:700;font-size:17px;margin:0 0 6px}
+label.gap{margin-top:18px}
 input[type=text],textarea{width:100%;border:3px solid #000;background:#FFF4E0;color:#1B1B3A;font:500 18px/1.45 Rubik,sans-serif;
   padding:12px;border-radius:0;box-shadow:inset 0 3px 0 #D9CDB8}
 textarea{min-height:112px;resize:vertical}
-.count{font-size:13px;color:#C9BFE8;text-align:left;margin-top:4px}
 .view{position:relative;width:min(84vw,320px);aspect-ratio:5/6;border:3px solid #000;background:#000;touch-action:none;box-shadow:0 6px 0 #000}
 .view canvas{width:100%;height:100%;display:block}
 input[type=range]{width:min(84vw,320px);accent-color:#FFE14A}
-.fighter{width:min(60vw,240px);animation:bob 0.7s steps(2) infinite}
+.fighter{width:min(62vw,250px);height:auto;animation:bob 0.7s steps(2) infinite}
 @keyframes bob{50%{transform:translateY(-6px)}}
 .err{color:#FF8A9F;font-weight:700;font-size:16px;min-height:1em}
-footer img{display:block;width:100%;height:auto}
+footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 .hide{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(10,6,24,.78);display:flex;align-items:center;justify-content:center;padding:24px;z-index:9}
+.modal .panel{max-width:400px;text-align:center;animation:pop .2s steps(3) both}
+.modal h3{margin:0 0 8px;font:800 24px/1.2 Rubik,sans-serif;color:#FFE14A;text-shadow:2px 2px 0 #000}
+.modal .btn{margin-top:16px}
 </style>
 </head>
 <body>
@@ -73,14 +77,11 @@ footer img{display:block;width:100%;height:auto}
 
 <section class="screen" id="s-name">
   <img class="px title" src="img/t_who.png" alt="מי אתם?">
-  <div class="names" id="names"></div>
   <div class="panel">
-    <label for="other">לא ברשימה? כתבו את השם:</label>
-    <input type="text" id="other" maxlength="24" autocomplete="given-name" placeholder="השם שלכם">
-    <div id="groupAsk" class="hide" style="margin-top:14px">
-      <label>מאיפה אתם מכירים את אסף?</label>
-      <div class="row"><button class="name" data-group="bezalel">מבצלאל</button><button class="name" data-group="home">מהבית</button></div>
-    </div>
+    <label for="fullname">שם פרטי ושם משפחה</label>
+    <input type="text" id="fullname" maxlength="40" autocomplete="name" enterkeyhint="next" placeholder="למשל: נועה כהן">
+    <label class="gap">מאיפה אתם מכירים את אסף?</label>
+    <div class="row" id="groupAsk"><button class="choice" data-group="bezalel">מבצלאל</button><button class="choice" data-group="home">מהבית</button></div>
   </div>
   <div class="err" id="nameErr"></div>
   <button class="btn" id="nameNext">הלאה</button>
@@ -104,7 +105,7 @@ footer img{display:block;width:100%;height:auto}
 </section>
 
 <section class="screen" id="s-preview">
-  <canvas class="px fighter" id="fc" width="64" height="96"></canvas>
+  <canvas class="px fighter" id="fc" width="128" height="150"></canvas>
   <div class="panel"><p>ככה תיראו במשחק. בטלוויזיה תקבלו קימונו בצבע של הקבוצה שלכם.</p></div>
   <div class="row"><button class="btn alt" data-go="s-selfie">לצלם שוב</button><button class="btn" data-go="s-secrets">מעולה</button></div>
 </section>
@@ -129,7 +130,7 @@ footer img{display:block;width:100%;height:auto}
 
 <section class="screen" id="s-done">
   <img class="px title" src="img/t_done.png" alt="נרשמתם!">
-  <canvas class="px fighter" id="fc2" width="64" height="96"></canvas>
+  <canvas class="px fighter" id="fc2" width="128" height="150"></canvas>
   <div class="panel">
     <p>נתראה במסיבה. אל תספרו לאף אחד מה כתבתם.</p>
     <p class="small">רוצים לשנות משהו? אפשר לחזור לכאן עד המסיבה.</p>
@@ -140,25 +141,28 @@ footer img{display:block;width:100%;height:auto}
 </main>
 <footer><img class="px" src="img/footer.png" alt=""></footer>
 
+<div class="modal hide" id="modal" role="alertdialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="panel"><h3 id="mTitle"></h3><p id="mText"></p><button class="btn" id="mOk">הבנתי</button></div>
+</div>
+
 <script>
 (function () {
   'use strict';
   var DB = 'https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app';
   var PUB = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAro03cCEGZ0h1eWZoEYrfCoGAmgjLCJ9F/iClBdjREzcKesJYIHRgaG+CK+5+3yuH0D6p/aOAWmsZ8SzeWqbcpcN9Y/9mEAjCNcxQD8qRN3KLlgsMDtlXvWLJbVinPmpei46VFa7KAwftlbd4s0QkVaBQ8vD/rxT7oiCU53LwoZFIadyD/E878oqbOebCN/epx75MJbndtcApkLt5rNbBb/knnRGHTb5TFPHArQFT6h0tX+rYVUnHrT02t8ZSYt52/V0c4dizqrpTXtNpSlA+BuWqRs9u7Oz19Cufjh4nDTTBUZNtprunQDe515U8Srbt9WAOXeFM8bdtvuYoX9jZYQIDAQAB';
-  var MOCK = /[?&]mock\b/.test(location.search);
-  var GUESTS = [
-    ['יהונתן', 'bezalel'], ['פולינה', 'bezalel'], ['הדס', 'bezalel'], ['עמית', 'bezalel'], ['מאיה מבצלאל', 'bezalel'],
-    ['גדעון', 'bezalel'], ['עמרי', 'bezalel'], ['אריאל', 'bezalel'], ['ארטיום', 'bezalel'], ['יובל', 'bezalel'],
-    ['מיכל', 'bezalel'], ['רן', 'home'], ['מאיה מהבית', 'home'], ['נדב', 'home'], ['אליאן', 'home'], ['שיר', 'home'],
-    ['זהר', 'home'], ['טל', 'home'], ['אמיר', 'home'], ['נועה', 'home'], ['יסמין', 'home'], ['גיא', 'home']
-  ].sort(function (a, b) { return a[0].localeCompare(b[0], 'he'); });
+  var MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
+  var MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+  var Q = new URLSearchParams(location.search);
+  var MOCK = Q.has('mock');
+  if (Q.get('mp')) MP = Q.get('mp');
+  if (Q.get('model')) MODEL = Q.get('model');
 
   var $ = function (id) { return document.getElementById(id); };
   var store = {
-    get: function (k) { try { return localStorage.getItem('sf_' + k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem('sf_' + k, v); } catch (e) {} }
+    get: function (k) { try { return localStorage.getItem('sf2_' + k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem('sf2_' + k, v); } catch (e) {} }
   };
-  var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head') };
+  var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head'), raw: null };
   if (!me.id) {
     var r = new Uint8Array(9); crypto.getRandomValues(r);
     me.id = Array.from(r, function (b) { return b.toString(36).padStart(2, '0'); }).join('').slice(0, 14);
@@ -168,46 +172,66 @@ footer img{display:block;width:100%;height:auto}
   function show(id) {
     document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
     window.scrollTo(0, 0);
+    if (id === 's-selfie') loadSeg();
   }
+  function modal(title, text) {
+    $('mTitle').textContent = title; $('mText').textContent = text;
+    $('modal').classList.remove('hide'); $('mOk').focus();
+  }
+  $('mOk').addEventListener('click', function () { $('modal').classList.add('hide'); });
   document.querySelectorAll('[data-go]').forEach(function (b) {
     b.addEventListener('click', function () { show(b.getAttribute('data-go')); });
   });
 
-  /* ---------- names ---------- */
-  var names = $('names');
-  GUESTS.forEach(function (g) {
-    var b = document.createElement('button');
-    b.className = 'name'; b.textContent = g[0];
+  /* ---------- name: first and last, and which side of Asaf's life ---------- */
+  if (me.name) $('fullname').value = me.name;
+  var groupBtns = $('groupAsk').querySelectorAll('.choice');
+  groupBtns.forEach(function (b) {
+    if (b.getAttribute('data-group') === me.group) b.classList.add('sel');
     b.addEventListener('click', function () {
-      names.querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
-      b.classList.add('sel'); $('other').value = ''; $('groupAsk').classList.add('hide');
-      me.name = g[0]; me.group = g[1]; $('nameErr').textContent = '';
-    });
-    if (me.name === g[0]) b.classList.add('sel');
-    names.appendChild(b);
-  });
-  $('other').addEventListener('input', function () {
-    names.querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
-    var v = this.value.trim();
-    me.name = v; me.group = null;
-    $('groupAsk').classList.toggle('hide', !v);
-    $('groupAsk').querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
-  });
-  $('groupAsk').querySelectorAll('.name').forEach(function (b) {
-    b.addEventListener('click', function () {
-      $('groupAsk').querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
-      b.classList.add('sel'); me.group = b.getAttribute('data-group');
+      groupBtns.forEach(function (x) { x.classList.remove('sel'); });
+      b.classList.add('sel'); me.group = b.getAttribute('data-group'); $('nameErr').textContent = '';
     });
   });
   $('nameNext').addEventListener('click', function () {
-    if (!me.name) { $('nameErr').textContent = 'בחרו שם או כתבו אותו'; return; }
-    if (!me.group) { $('nameErr').textContent = 'בחרו מאיפה אתם מכירים את אסף'; return; }
-    $('nameErr').textContent = '';
+    var v = $('fullname').value.replace(/\s+/g, ' ').trim();
+    var words = v.split(' ').filter(function (w) { return w.replace(/[^\p{L}]/gu, '').length >= 2; });
+    if (!v) { modal('איך קוראים לכם?', 'כתבו שם פרטי ושם משפחה.'); return; }
+    if (words.length < 2) { modal('רגע, חסר שם משפחה', 'כתבו שם פרטי ושם משפחה, כדי שנדע בדיוק מי זה מי.'); return; }
+    if (!me.group) { modal('עוד שאלה קטנה', 'בחרו מאיפה אתם מכירים את אסף: מבצלאל או מהבית.'); return; }
+    me.name = v; $('nameErr').textContent = '';
     show(me.head ? 's-preview' : 's-selfie');
     if (me.head) drawFighter($('fc'));
   });
 
-  /* ---------- selfie: place the face in the oval ---------- */
+  /* ---------- background removal, loaded in the background on the selfie screen ---------- */
+  var segP = null;
+  function loadSeg() {
+    if (segP) return segP;
+    segP = import(MP + '/vision_bundle.mjs').then(function (mp) {
+      return mp.FilesetResolver.forVisionTasks(MP + '/wasm').then(function (files) {
+        var opts = function (dlg) {
+          return { baseOptions: { modelAssetPath: MODEL, delegate: dlg }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true };
+        };
+        return mp.ImageSegmenter.createFromOptions(files, opts('GPU')).catch(function () {
+          return mp.ImageSegmenter.createFromOptions(files, opts('CPU'));
+        });
+      });
+    }).catch(function (e) { console.warn('background removal unavailable', e); return null; });
+    return segP;
+  }
+  function personMask(seg, canvas) {
+    try {
+      var res = seg.segment(canvas);
+      var m = res.confidenceMasks && res.confidenceMasks[0];
+      if (!m) return null;
+      var out = { w: m.width, h: m.height, d: new Float32Array(m.getAsFloat32Array()) };
+      if (res.close) res.close(); else if (m.close) m.close();
+      return out;
+    } catch (e) { console.warn('segment failed', e); return null; }
+  }
+
+  /* ---------- selfie: place the head in the oval ---------- */
   var img = null, vc = $('vc'), vx = vc.getContext('2d');
   var VW = vc.width, VH = vc.height, OVAL = { cx: VW / 2, cy: VH * 0.48, rx: VW * 0.37, ry: VH * 0.41 };
   var cam = { s: 1, base: 1, x: 0, y: 0 };
@@ -240,99 +264,159 @@ footer img{display:block;width:100%;height:auto}
     vx.beginPath(); vx.ellipse(OVAL.cx, OVAL.cy, OVAL.rx, OVAL.ry, 0, 0, Math.PI * 2); vx.stroke();
     vx.restore();
   }
-  var drag = null, pts = {};
-  vc.addEventListener('pointerdown', function (e) { vc.setPointerCapture(e.pointerId); pts[e.pointerId] = [e.clientX, e.clientY]; drag = true; });
+  var pts = {};
+  vc.addEventListener('pointerdown', function (e) { vc.setPointerCapture(e.pointerId); pts[e.pointerId] = [e.clientX, e.clientY]; });
   vc.addEventListener('pointermove', function (e) {
-    if (!drag || !pts[e.pointerId]) return;
-    var k = VW / vc.clientWidth, p = pts[e.pointerId];
+    var p = pts[e.pointerId]; if (!p) return;
+    var k = VW / vc.clientWidth;
     cam.x += (e.clientX - p[0]) * k; cam.y += (e.clientY - p[1]) * k;
     pts[e.pointerId] = [e.clientX, e.clientY]; paint();
   });
-  ['pointerup', 'pointercancel'].forEach(function (t) { vc.addEventListener(t, function (e) { delete pts[e.pointerId]; drag = Object.keys(pts).length > 0; }); });
+  ['pointerup', 'pointercancel'].forEach(function (t) { vc.addEventListener(t, function (e) { delete pts[e.pointerId]; }); });
   $('zoom').addEventListener('input', function () {
     var ns = cam.base * this.value / 100, cx = OVAL.cx, cy = OVAL.cy;
     cam.x = cx - (cx - cam.x) * ns / cam.s; cam.y = cy - (cy - cam.y) * ns / cam.s; cam.s = ns; paint();
   });
 
-  /* ---------- the pixel head ---------- */
-  var HW = 36, HH = 48;
-  function makeHead() {
-    var big = document.createElement('canvas'); big.width = HW * 4; big.height = HH * 4;
-    var bx = big.getContext('2d'); bx.imageSmoothingQuality = 'high';
+  /* ---------- the head: cut out, then lightly pixelated ---------- */
+  var HW = 64, HH = 80, HR = 4;
+  function cropRect(margin) {
     var sx = (OVAL.cx - OVAL.rx - cam.x) / cam.s, sy = (OVAL.cy - OVAL.ry - cam.y) / cam.s;
     var sw = OVAL.rx * 2 / cam.s, sh = OVAL.ry * 2 / cam.s;
-    bx.drawImage(img, sx, sy, sw, sh, 0, 0, big.width, big.height);
+    return { x: sx - sw * margin, y: sy - sh * margin, w: sw * (1 + 2 * margin), h: sh * (1 + 2 * margin) };
+  }
+  function makeHead(seg) {
+    var W = HW * HR, H = HH * HR;
+    var r = cropRect(0);
+    var big = document.createElement('canvas'); big.width = W; big.height = H;
+    var bx = big.getContext('2d'); bx.imageSmoothingQuality = 'high';
+    bx.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, W, H);
+    /* raw crop, kept so the head can be redone later if needed */
+    var rawC = document.createElement('canvas'); rawC.width = 192; rawC.height = 240;
+    var rx = rawC.getContext('2d'); rx.imageSmoothingQuality = 'high'; rx.drawImage(big, 0, 0, 192, 240);
+    me.raw = rawC.toDataURL('image/jpeg', 0.85);
+    /* person mask on a wider crop, for context */
+    var mask = null, m = 0.18, r2 = cropRect(m);
+    if (seg) {
+      var sc = document.createElement('canvas'); sc.width = 320; sc.height = Math.round(320 * r2.h / r2.w);
+      var scx = sc.getContext('2d'); scx.imageSmoothingQuality = 'high';
+      scx.drawImage(img, r2.x, r2.y, r2.w, r2.h, 0, 0, sc.width, sc.height);
+      mask = personMask(seg, sc);
+    }
+    var data = bx.getImageData(0, 0, W, H), p = data.data;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var i = (y * W + x) * 4;
+      var ex = (x + 0.5 - W / 2) / (W / 2), ey = (y + 0.5 - H / 2) / (H / 2);
+      var oval = ex * ex + ey * ey <= 1 ? 1 : 0, a = oval;
+      if (mask && oval) {
+        var u = (m + (x + 0.5) / W) / (1 + 2 * m) * mask.w, v = (m + (y + 0.5) / H) / (1 + 2 * m) * mask.h;
+        var mi = Math.min(mask.h - 1, Math.max(0, v | 0)) * mask.w + Math.min(mask.w - 1, Math.max(0, u | 0));
+        a = mask.d[mi];
+      }
+      p[i + 3] = a >= 0.5 ? 255 : 0;
+    }
+    bx.putImageData(data, 0, 0);
+    /* shrink with premultiplied averaging, then make the edge crisp */
     var sm = document.createElement('canvas'); sm.width = HW; sm.height = HH;
     var sx2 = sm.getContext('2d'); sx2.imageSmoothingQuality = 'high';
     sx2.drawImage(big, 0, 0, HW, HH);
-    var d = sx2.getImageData(0, 0, HW, HH), p = d.data, inside = [];
-    for (var y = 0; y < HH; y++) for (var x = 0; x < HW; x++) {
-      var i = (y * HW + x) * 4;
-      var ex = (x + 0.5 - HW / 2) / (HW / 2), ey = (y + 0.5 - HH / 2) / (HH / 2);
-      var on = ex * ex + ey * ey <= 1;
-      var r = p[i], g = p[i + 1], b = p[i + 2], l = 0.299 * r + 0.587 * g + 0.114 * b;
-      r = l + (r - l) * 1.25; g = l + (g - l) * 1.25; b = l + (b - l) * 1.25;
-      r = (r - 128) * 1.12 + 128; g = (g - 128) * 1.12 + 128; b = (b - 128) * 1.12 + 128;
-      p[i] = Math.round(Math.max(0, Math.min(255, r)) / 17) * 17; p[i + 1] = Math.round(Math.max(0, Math.min(255, g)) / 17) * 17; p[i + 2] = Math.round(Math.max(0, Math.min(255, b)) / 17) * 17;
-      p[i + 3] = on ? 255 : 0;
-      if (on) inside.push(i);
+    var d = sx2.getImageData(0, 0, HW, HH), q = d.data, inside = [];
+    for (var j = 0; j < HW * HH; j++) {
+      var k = j * 4;
+      if (q[k + 3] < 128) { q[k + 3] = 0; continue; }
+      var rr = q[k], gg = q[k + 1], b = q[k + 2], l = 0.299 * rr + 0.587 * gg + 0.114 * b;
+      rr = l + (rr - l) * 1.1; gg = l + (gg - l) * 1.1; b = l + (b - l) * 1.1;
+      q[k] = Math.max(0, Math.min(255, (rr - 128) * 1.06 + 128));
+      q[k + 1] = Math.max(0, Math.min(255, (gg - 128) * 1.06 + 128));
+      q[k + 2] = Math.max(0, Math.min(255, (b - 128) * 1.06 + 128));
+      q[k + 3] = 255; inside.push(k);
     }
-    /* k-means down to 12 colours */
-    var K = 12, cents = [];
-    for (var c = 0; c < K; c++) { var j = inside[Math.floor((c + 0.5) * inside.length / K)]; cents.push([p[j], p[j + 1], p[j + 2]]); }
+    /* drop stray specks: an opaque pixel with fewer than 2 opaque neighbours */
+    var op = function (x, y) { return x >= 0 && y >= 0 && x < HW && y < HH && q[(y * HW + x) * 4 + 3] > 0; };
+    for (var y2 = 0; y2 < HH; y2++) for (var x2 = 0; x2 < HW; x2++) {
+      if (!op(x2, y2)) continue;
+      var n = op(x2 - 1, y2) + op(x2 + 1, y2) + op(x2, y2 - 1) + op(x2, y2 + 1);
+      if (n < 2) q[(y2 * HW + x2) * 4 + 3] = 0;
+    }
+    inside = inside.filter(function (k) { return q[k + 3] > 0; });
+    if (inside.length < 200) return null;
+    /* gentle palette: 24 colours */
+    var K = 24, cents = [];
+    for (var c = 0; c < K; c++) { var s0 = inside[Math.floor((c + 0.5) * inside.length / K)]; cents.push([q[s0], q[s0 + 1], q[s0 + 2]]); }
     var lab = new Array(inside.length);
-    for (var it = 0; it < 8; it++) {
+    for (var it = 0; it < 6; it++) {
       var sums = cents.map(function () { return [0, 0, 0, 0]; });
-      inside.forEach(function (i, n) {
+      inside.forEach(function (k, n) {
         var best = 0, bd = 1e9;
-        for (var c = 0; c < K; c++) { var dr = p[i] - cents[c][0], dg = p[i + 1] - cents[c][1], db = p[i + 2] - cents[c][2]; var dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; best = c; } }
-        lab[n] = best; var s = sums[best]; s[0] += p[i]; s[1] += p[i + 1]; s[2] += p[i + 2]; s[3]++;
+        for (var c = 0; c < K; c++) { var dr = q[k] - cents[c][0], dg = q[k + 1] - cents[c][1], db = q[k + 2] - cents[c][2]; var dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; best = c; } }
+        lab[n] = best; var s = sums[best]; s[0] += q[k]; s[1] += q[k + 1]; s[2] += q[k + 2]; s[3]++;
       });
       sums.forEach(function (s, c) { if (s[3]) cents[c] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
     }
-    inside.forEach(function (i, n) { var c = cents[lab[n]]; p[i] = c[0] | 0; p[i + 1] = c[1] | 0; p[i + 2] = c[2] | 0; });
+    inside.forEach(function (k, n) { var c = cents[lab[n]]; q[k] = c[0] | 0; q[k + 1] = c[1] | 0; q[k + 2] = c[2] | 0; });
     /* 1px black outline */
     var out = document.createElement('canvas'); out.width = HW + 2; out.height = HH + 2;
-    var ox = out.getContext('2d'), od = ox.createImageData(HW + 2, HH + 2), q = od.data;
-    var A = function (x, y) { return x >= 0 && y >= 0 && x < HW && y < HH && p[(y * HW + x) * 4 + 3] > 0; };
-    for (var y = 0; y < HH + 2; y++) for (var x = 0; x < HW + 2; x++) {
-      var o = (y * (HW + 2) + x) * 4, sxp = x - 1, syp = y - 1;
-      if (A(sxp, syp)) { var s = (syp * HW + sxp) * 4; q[o] = p[s]; q[o + 1] = p[s + 1]; q[o + 2] = p[s + 2]; q[o + 3] = 255; }
-      else if (A(sxp - 1, syp) || A(sxp + 1, syp) || A(sxp, syp - 1) || A(sxp, syp + 1)) { q[o + 3] = 255; }
+    var ox = out.getContext('2d'), od = ox.createImageData(HW + 2, HH + 2), o = od.data;
+    for (var y3 = 0; y3 < HH + 2; y3++) for (var x3 = 0; x3 < HW + 2; x3++) {
+      var t = (y3 * (HW + 2) + x3) * 4, sx3 = x3 - 1, sy3 = y3 - 1;
+      if (op(sx3, sy3)) { var s1 = (sy3 * HW + sx3) * 4; o[t] = q[s1]; o[t + 1] = q[s1 + 1]; o[t + 2] = q[s1 + 2]; o[t + 3] = 255; }
+      else if (op(sx3 - 1, sy3) || op(sx3 + 1, sy3) || op(sx3, sy3 - 1) || op(sx3, sy3 + 1)) { o[t + 3] = 255; }
     }
     ox.putImageData(od, 0, 0);
-    return out.toDataURL('image/png');
+    var tight = trim(out);
+    return tight.toDataURL('image/png');
+  }
+  function trim(cv) {
+    var c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data;
+    var x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+    for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3]) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return cv;
+    var t = document.createElement('canvas'); t.width = x1 - x0 + 1; t.height = y1 - y0 + 1;
+    t.getContext('2d').drawImage(cv, -x0, -y0);
+    return t;
   }
 
+  /* the fighter: body pixels at 2x, the head at its own finer resolution */
   var bodyImg = new Image(); bodyImg.src = 'img/body.png';
   function drawFighter(cv) {
     var h = new Image();
     h.onload = function () {
-      var W = 64, H = h.height + 38 - 8 + 4;
+      var bw = 112, bh = 76;
+      var W = Math.max(bw + 16, h.width + 16), H = h.height + bh - 18 + 4;
       cv.width = W; cv.height = H;
       var c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, H);
-      var by = H - 38 - 1;
+      var bx = Math.round((W - bw) / 2) + 6, by = H - bh - 1;
       var draw = function () {
-        c.drawImage(bodyImg, 4, by);
-        var hx = 4 + 20 - Math.round(h.width / 2), hy = by - h.height + 8;
+        c.drawImage(bodyImg, bx, by, bw, bh);
+        var hx = bx + 40 - Math.round(h.width / 2), hy = by - h.height + 18;
         c.drawImage(h, hx, hy);
         /* white headband, preview only (the TV draws it in the team colour) */
-        var band = hy + Math.round(h.height * 0.3);
-        var id = c.getImageData(hx, band, h.width, 2);
-        for (var k = 0; k < id.data.length; k += 4) if (id.data[k + 3] > 0 && !(id.data[k] === 0 && id.data[k + 1] === 0 && id.data[k + 2] === 0)) { id.data[k] = 255; id.data[k + 1] = 244; id.data[k + 2] = 224; }
+        var band = hy + Math.round(h.height * 0.27), id = c.getImageData(hx, band, h.width, 3), dd = id.data;
+        for (var k = 0; k < dd.length; k += 4) if (dd[k + 3] > 0 && !(dd[k] === 0 && dd[k + 1] === 0 && dd[k + 2] === 0)) { dd[k] = 255; dd[k + 1] = 244; dd[k + 2] = 224; }
         c.putImageData(id, hx, band);
       };
-      if (bodyImg.complete) draw(); else bodyImg.onload = draw;
+      if (bodyImg.complete && bodyImg.naturalWidth) draw(); else bodyImg.onload = draw;
     };
     h.src = me.head;
   }
   $('placeOk').addEventListener('click', function () {
-    me.head = makeHead(); store.set('head', me.head);
-    show('s-preview'); drawFighter($('fc'));
+    var btn = this; btn.disabled = true; btn.textContent = 'מכינים את הלוחם…';
+    var timeout = new Promise(function (res) { setTimeout(function () { res(null); }, 20000); });
+    Promise.race([loadSeg(), timeout]).then(function (seg) {
+      var head = makeHead(seg);
+      if (!head && seg) head = makeHead(null);
+      if (!head) { modal('לא מצאנו פנים', 'נסו תמונה אחרת, עם הפנים קדימה ובאור טוב.'); return; }
+      me.head = head; store.set('head', me.head);
+      show('s-preview'); drawFighter($('fc'));
+    }).catch(function (e) {
+      console.error(e); modal('משהו לא עבד', 'נסו שוב, או בחרו תמונה אחרת.');
+    }).then(function () { btn.disabled = false; btn.textContent = 'זהו, תעשו ממני לוחם'; });
   });
 
   /* ---------- secrets: sealed before they leave the phone ---------- */
-  var b64 = function (buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); };
+  var b64 = function (buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
   var unb64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
   var pubKey = null;
   function key() {
@@ -361,7 +445,9 @@ footer img{display:block;width:100%;height:auto}
     if (!me.head) { $('secErr').textContent = 'חסר סלפי'; show('s-selfie'); return; }
     var btn = this; btn.disabled = true; btn.textContent = 'שולחים…'; $('secErr').textContent = '';
     Promise.all([seal(s1), s2 ? seal(s2) : null]).then(function (sealed) {
-      return put('players/' + me.id, { name: me.name, group: me.group, head: me.head, secrets: sealed.filter(Boolean), ts: Date.now(), v: 1 });
+      var rec = { name: me.name, group: me.group, head: me.head, secrets: sealed.filter(Boolean), ts: Date.now(), v: 2 };
+      if (me.raw) rec.raw = me.raw;
+      return put('players/' + me.id, rec);
     }).then(function () {
       store.set('name', me.name); store.set('group', me.group); store.set('done', '1');
       $('sec1').value = ''; $('sec2').value = '';
