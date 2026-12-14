@@ -658,6 +658,13 @@
     if (!self.paused && left <= 10 && left > 0 && Math.ceil(left) < self.lastTick) { self.lastTick = Math.ceil(left); SFX.tick(); }
     return left;
   }
+  /* when everyone who should answer has answered, the clock jumps to its last 1.5 seconds */
+  function earlyEnd(self, ids, ok) {
+    if (self.paused || self.done || self.early || !ids.length) return;
+    for (var i = 0; i < ids.length; i++) if (!ok(ids[i])) return;
+    self.early = true;
+    if (self.end - now() > 1500) { self.end = now() + 1500; pub(Object.assign({}, G.extra, { ends: Date.now() + 1500 })); toast('כולם ענו!'); }
+  }
   var timerMix = {
     left: function () { return this.paused ? this.paused : this.end - now(); },
     pause: function () {
@@ -672,7 +679,7 @@
       var q = G.q = G.rq[G.qi]; markUsed(q); G.votes = {}; G.qid = G.sid + '-' + q.id;
       playMusic(G.round === 1 ? 'jerusalem' : 'telaviv');
       var owners = this.owners = ownersOf(q), secs = owners.length > 1 ? CFG.mixSecs : CFG.voteSecs;
-      this.end = now() + secs * 1000; this.lastTick = 99; this.paused = 0; this.done = false;
+      this.end = now() + secs * 1000; this.lastTick = 99; this.paused = 0; this.done = false; this.early = false;
       this.actors = teamActors(); this.xs = secretXs(owners.length);
       G.phase = 'vote';
       pub({ qid: G.qid, n: owners.length, text: q.text, secs: secs, ends: Date.now() + secs * 1000, faces: presentIds(), qn: G.qi + 1, qt: G.rq.length,
@@ -689,6 +696,8 @@
       this.xs.forEach(function (x, i) { drawSecret('mask', null, x, SFOOT, { flip: mix && i === 0 }); segBar(G.tk.length - 1, 0, x, BARY); });
       drawActors(this.actors, t);
       plates(this.owners.length, G.votes);
+      var need = this.owners.length;
+      earlyEnd(this, presentIds().filter(function (p) { return G.teams[p]; }), function (p) { return toArr(G.votes[p]).length >= need; });
       var left = timerTick(this);
       hud(STYLE[G.round], left);
       if (!this.paused && left <= 0) this.finish('reveal');
@@ -881,7 +890,8 @@
   var BOSSX = 528, BOSSFOOT = 420;
   function drawBoss(dx, down) {
     var b = A.boss; if (!b) return;
-    spr('boss', BOSSX + (dx || 0), BOSSFOOT - b.height * K + (down ? 70 : 0), { rot: down ? -0.22 : 0 });
+    var bs = K * 128 / b.width;
+    spr('boss', BOSSX + (dx || 0), BOSSFOOT - b.height * bs + (down ? 70 : 0), { s: bs, rot: down ? -0.22 : 0 });
   }
   function duelHud(secs) {
     segBar(CFG.hp, CFG.hp - G.hp.team, 170, 10, 112, 16);
@@ -912,7 +922,7 @@
       if (!pool.length) { go('end', G.hp.team > G.hp.boss ? 'team' : 'boss'); return; }
       playMusic('boss');
       var q = G.q = pool[0]; markUsed(q); G.votes = {}; G.boss = null; G.qid = G.sid + '-' + q.id;
-      this.end = now() + CFG.finalSecs * 1000; this.lastTick = 99; this.paused = 0; this.done = false;
+      this.end = now() + CFG.finalSecs * 1000; this.lastTick = 99; this.paused = 0; this.done = false; this.early = false;
       this.actors = finalActors();
       G.phase = 'fvote';
       var faces = presentIds().filter(function (p) { return G.teams[p] !== G.fin; });
@@ -930,6 +940,7 @@
       var cx = this.actors.reduce(function (s, a) { return s + a.x; }, 0) / Math.max(1, this.actors.length);
       plate(G.fin, cx, PLATEY, voted, ms.length);
       plate('red', W - 262, 36, G.boss ? 1 : 0, 1);
+      if (toArr(G.boss).length) earlyEnd(this, ms, function (p) { return toArr(G.votes[p]).length; });
       var left = timerTick(this);
       duelHud(left);
       if (!this.paused && left <= 0) this.finish('freveal');
@@ -1027,7 +1038,6 @@
       if (this.who === 'boss') drawBoss(-150); else drawBoss(0, true);
       drawActors(this.actors, t);
       sprC(this.who === 'team' ? 'c_pop_champ' : 'c_pop_bosswins', W / 2, 78);
-      if (t - t0 > 2200) sprC('c_pop_bday', W / 2, 200);
       var dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t;
       this.conf.forEach(function (c) { c.y += c.v * dt; c.x += Math.sin(t / 300 + c.w) * 0.6; if (c.y > H) c.y = -10; ctx.fillStyle = c.c; ctx.fillRect(Math.round(c.x), Math.round(c.y), 6, 4); });
     },
@@ -1114,7 +1124,7 @@
   function demoLoop(scene, ms, fn) { var id = setInterval(function () { if (curName !== scene) { clearInterval(id); return; } fn(); }, ms); }
   var timed = {
     timed: true,
-    startT: function (s) { this.end = now() + s * 1000; this.lastTick = 99; this.paused = 0; this.done = false; },
+    startT: function (s) { this.end = now() + s * 1000; this.lastTick = 99; this.paused = 0; this.done = false; this.early = false; },
     left: timerMix.left, pause: timerMix.pause,
     finish: function () { if (this.done) return; this.done = true; this.over(); },
     next: function () { this.finish(); }
@@ -1362,6 +1372,7 @@
         var vs = Object.keys(G.votes || {}).filter(function (p) { return G.votes[p] === g.k && isPresent(p); }).slice(0, 12);
         vs.forEach(function (p, j) { head(p, x + 14 + (j % 6) * 20, 404 + Math.floor(j / 6) * 22, 18, { nocrown: true }); });
       });
+      if (!this.pickT) earlyEnd(this, ids, function (p) { var k = (G.votes || {})[p]; return GAMES[k] && !(k === 'sf' && sfOff()); });
       if (!this.pickT) { var left = timerTick(this); timerNum(left); if (!this.paused && left <= 0) this.finish(); }
     },
     next: function () {
@@ -1848,6 +1859,8 @@
       ctx.fillStyle = '#000'; ctx.fillRect(Math.round(W / 2 - w / 2 - 6), 104, Math.round(w + 12), Math.round(h + 12));
       ctx.drawImage(im, Math.round(W / 2 - w / 2), 110, Math.round(w), Math.round(h));
       this.cnt.textContent = Object.keys(this.seen).length + ' שלחו תשובה';
+      var seen = this.seen;
+      earlyEnd(this, presentIds(), function (p) { return seen[p] && seen[p].l && seen[p].r; });
       var left = timerTick(this); timerNum(left);
       if (!this.paused && left <= 0) this.finish();
     },
@@ -1980,6 +1993,7 @@
       this.cnt.textContent = n + ' הצביעו · ההצבעה אנונימית';
       for (var i = 0; i < n; i++) { var row = Math.floor(i / 10); spr('cup', W / 2 - 110 + (i % 10) * 22 + row * 11, 300 - row * 26, { s: 2 }); }
       this.ids.forEach(function (p, i) { var s = self.pos[p]; head(p, s.x, s.y - (Math.floor(t / 400 + i) % 2) * 2, 40); });
+      earlyEnd(this, this.ids.filter(isPresent), function (p) { return (G.votes || {})[p] != null; });
       var left = timerTick(this); timerNum(left);
       if (!this.paused && left <= 0) this.finish();
     },
