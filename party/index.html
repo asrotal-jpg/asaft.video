@@ -63,6 +63,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 .modal .panel{max-width:400px;text-align:center;animation:pop .2s steps(3) both}
 .modal h3{margin:0 0 8px;font:800 24px/1.2 Rubik,sans-serif;color:#FFE14A;text-shadow:2px 2px 0 #000}
 .modal .btn{margin-top:16px}
+.modal .btn+.btn{margin-top:12px}
 /* the party itself */
 .game{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 .glogo{width:min(64vw,250px)}
@@ -165,7 +166,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   </div>
   <div style="width:100%;text-align:right">
     <label for="sec2">סוד שני</label>
-    <textarea id="sec2" maxlength="400" placeholder="עוד אחד. ככה יש יותר סיבובים"></textarea>
+    <textarea id="sec2" maxlength="400" placeholder="ועוד אחד, שונה מהראשון"></textarea>
   </div>
   <div class="err" id="secErr"></div>
   <button class="btn" id="send">שליחה</button>
@@ -203,6 +204,16 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 
 <div class="modal hide" id="modal" role="alertdialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="panel"><h3 id="mTitle"></h3><p id="mText"></p><button class="btn" id="mOk">הבנתי</button></div>
+</div>
+
+<div class="modal hide" id="sure" role="alertdialog" aria-modal="true" aria-labelledby="sureTitle">
+  <div class="panel">
+    <h3 id="sureTitle">רגע לפני ששולחים</h3>
+    <p>בטוחים שאף אחד במסיבה לא מכיר את הסודות האלה? הכי שווה סוד שאף אחד לא ינחש שהוא שלכם.</p>
+    <p class="small">אם בא לכם לשפר משהו, זה הזמן.</p>
+    <button class="btn" id="sureYes">כן, לשלוח</button>
+    <button class="btn alt" id="sureNo">רגע, אני רוצה לשנות</button>
+  </div>
 </div>
 
 <script src="sfx.js"></script>
@@ -503,12 +514,22 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     return fetch(DB + '/' + path + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
   }
+  /* both secrets are required, and a last look before they go */
   $('send').addEventListener('click', function () {
     var s1 = $('sec1').value.trim(), s2 = $('sec2').value.trim();
-    if (s1.length < 8) { $('secErr').textContent = 'כתבו לפחות סוד אחד, במשפט שלם'; return; }
+    if (s1.length < 8) { $('secErr').textContent = 'כתבו את הסוד הראשון במשפט שלם'; $('sec1').focus(); return; }
+    if (s2.length < 8) { modal('צריך שני סודות', 'כתבו גם סוד שני, במשפט שלם. ככה יש מספיק סודות לכל הסיבובים.'); return; }
+    if (s1 === s2) { modal('שני סודות שונים', 'הסוד השני צריך להיות שונה מהראשון.'); return; }
     if (!me.head) { $('secErr').textContent = 'חסר סלפי'; show('s-selfie'); return; }
-    var btn = this; btn.disabled = true; btn.textContent = 'שולחים…'; $('secErr').textContent = '';
-    Promise.all([seal(s1), s2 ? seal(s2) : null]).then(function (sealed) {
+    $('secErr').textContent = '';
+    $('sure').classList.remove('hide'); $('sureYes').focus();
+  });
+  $('sureNo').addEventListener('click', function () { $('sure').classList.add('hide'); $('sec1').focus(); });
+  $('sureYes').addEventListener('click', function () {
+    $('sure').classList.add('hide');
+    var s1 = $('sec1').value.trim(), s2 = $('sec2').value.trim();
+    var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
+    Promise.all([seal(s1), seal(s2)]).then(function (sealed) {
       var rec = { name: me.name, group: me.group, head: me.head, secrets: sealed.filter(Boolean), ts: Date.now(), v: 2 };
       if (me.raw) rec.raw = me.raw;
       return put('players/' + me.id, rec);
