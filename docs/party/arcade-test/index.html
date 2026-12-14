@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ארקייד המסיבה: הדגמה עם טלפון</title>
+<style>
+html,body{margin:0;height:100%;background:#0B0618;color:#FFF4E0;font:16px/1.4 system-ui,sans-serif}
+.wrap{display:flex;gap:18px;align-items:flex-start;justify-content:center;padding:14px;flex-wrap:wrap}
+.tv{width:min(100%,960px);aspect-ratio:16/9;border:4px solid #000;box-shadow:0 0 0 3px #3A2466}
+.ph{width:390px;height:780px;max-height:calc(100vh - 40px);border:10px solid #111;border-radius:34px;box-shadow:0 0 0 3px #3A2466}
+iframe{width:100%;height:100%;border:0;display:block;background:#000}
+.ph iframe{border-radius:24px}
+.note{max-width:960px;margin:10px auto 0;padding:0 14px;color:#C9BFE8;font-size:14px}
+.note b{color:#FFE14A}
+</style>
+<script src="sim/fakefb.js"></script><script src="sim/bots.js"></script>
+</head><body>
+<p class="note"><b>הדגמה:</b> הטלוויזיה משמאל, הטלפון שלך מימין (אתה אסף, עם השלט למעלה). 11 אורחים מדומים משחקים איתך. לוחצים על הטלוויזיה כדי להתחיל, ואחר כך מקדמים בלחיצה על הטלוויזיה או בכפתור "הבא" בטלפון. אין כאן חיבור לשרת האמיתי, אין סודות אמיתיים ואין מוזיקה (המוזיקה בתיקייה שבמחשב).</p>
+<div class="wrap">
+  <div class="tv"><iframe src="tv.html" title="הטלוויזיה" allow="autoplay; fullscreen"></iframe></div>
+  <div class="ph"><iframe src="phone/index.html?boss" title="הטלפון של אסף" allow="autoplay"></iframe></div>
+</div>
+</body></html>

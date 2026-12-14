@@ -1,0 +1,2164 @@
+/* SECRET FIGHTER · the TV side. Runs locally in Chrome, talks to Firebase; the guests vote on their phones. */
+(function () {
+  'use strict';
+
+  /* ============================================================ config */
+  var Q = new URLSearchParams(location.search);
+  var CFG = Object.assign({
+    db: 'https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app',
+    voteSecs: 30, mixSecs: 45, finalSecs: 30, r1Max: 10, r2Max: 5, hp: 2, musicVol: 0.5
+  }, window.SF_CONFIG || {});
+  if (Q.get('db')) CFG.db = Q.get('db');
+  if (Q.get('secs')) CFG.voteSecs = CFG.mixSecs = CFG.finalSecs = +Q.get('secs');
+  if (Q.get('r1')) CFG.r1Max = +Q.get('r1');
+  if (Q.get('r2')) CFG.r2Max = +Q.get('r2');
+  var DEMO = Q.has('demo');
+  var db = DEMO ? fakeDb() : SFDB(CFG.db);
+
+  var W = 768, H = 432, K = 2, SFOOT = 414, BARY = 250, PLATEY = 282, FRONT = 418, BACK = 392;
+  var stage = document.getElementById('stage'), cv = document.getElementById('cv'), ov = document.getElementById('ov');
+  var ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  function fit() { var s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')'; }
+  addEventListener('resize', fit); fit();
+  function now() { return performance.now(); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function toArr(v) {
+    if (v == null) return [];
+    if (Array.isArray(v)) return v.filter(function (x) { return x != null; });
+    if (typeof v === 'object') return Object.keys(v).sort(function (a, b) { return a - b; }).map(function (k) { return v[k]; });
+    return [v];
+  }
+  function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ============================================================ content */
+  function loadContent() {
+    if (window.SF_CONTENT) return window.SF_CONTENT;
+    if (window.SF_CONTENT_X) {
+      var bin = atob(window.SF_CONTENT_X), key = 'SECRET-FIGHTER-ASAF-2026', bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ key.charCodeAt(i % key.length);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    return { r1: [], r2: [], r3: [], couples: [] };
+  }
+  var CONTENT = loadContent();
+
+  /* ============================================================ assets */
+  var A = {}, MF = Object.assign({}, window.SF_ASSETS || {}, window.AR_ASSETS || {});
+  function loadAssets() {
+    return Promise.all(Object.keys(MF).map(function (n) {
+      return new Promise(function (res) {
+        var im = new Image();
+        im.onload = function () { A[n] = im; res(); };
+        im.onerror = function () { console.warn('missing asset', n); res(); };
+        im.src = MF[n].src || ('assets/' + n + '.png');
+      });
+    }));
+  }
+  function spr(name, x, y, o) {
+    var im = typeof name === 'string' ? A[name] : name; if (!im) return;
+    o = o || {}; var s = o.s == null ? K : o.s, w = im.width * s, h = im.height * s;
+    ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
+    if (o.flip || o.rot) {
+      ctx.translate(Math.round(x + w / 2), Math.round(y + h / 2));
+      if (o.rot) ctx.rotate(o.rot);
+      if (o.flip) ctx.scale(-1, 1);
+      ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    } else ctx.drawImage(im, Math.round(x), Math.round(y), w, h);
+    ctx.restore();
+  }
+  function sprC(name, cx, y, o) { var im = A[name]; if (!im) return; var s = o && o.s != null ? o.s : K; spr(name, cx - im.width * s / 2, y, o); }
+  function num(text, key, x, y, align, s) {
+    var im = A[key], m = MF[key]; if (!im || !m) return;
+    s = s || K; text = String(text);
+    var adv = m.adv * s, w = (text.length - 1) * adv + m.cw * s;
+    var x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    for (var i = 0; i < text.length; i++) {
+      var g = m.glyphs.indexOf(text[i]); if (g < 0) continue;
+      ctx.drawImage(im, g * m.cw, 0, m.cw, m.ch, Math.round(x0 + i * adv), Math.round(y), m.cw * s, m.ch * s);
+    }
+  }
+
+  /* ============================================================ sound */
+  var AC = null, muted = false;
+  function ac() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} return AC; }
+  function tone(f, dur, type, vol, f2, delay) {
+    var c = ac(); if (muted || !c) return; var t = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain(); o.type = type || 'square';
+    o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol || 0.15, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol, lp, delay) {
+    var c = ac(); if (muted || !c) return; var t = c.currentTime + (delay || 0), n = Math.floor(c.sampleRate * dur);
+    var b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    var s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = 'lowpass'; f.frequency.value = lp || 2000; g.gain.value = vol || 0.3;
+    s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+  }
+  var SFX = {
+    coin: function () { tone(988, 0.07, 'square', 0.1); tone(1319, 0.14, 'square', 0.1, 0, 0.07); },
+    hit: function () { noise(0.16, 0.55, 1400); tone(160, 0.2, 'square', 0.28, 55); },
+    fall: function () { tone(420, 0.35, 'square', 0.1, 110); },
+    tick: function () { tone(1900, 0.03, 'square', 0.07); },
+    buzz: function () { tone(110, 0.55, 'sawtooth', 0.2); },
+    whoosh: function () { noise(0.35, 0.22, 3500); },
+    ko: function () { tone(95, 0.7, 'sawtooth', 0.3, 38); noise(0.45, 0.45, 700); },
+    win: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, 0.16, 'square', 0.12, 0, i * 0.11); }); },
+    fight: function () { noise(0.25, 0.5, 900); tone(220, 0.3, 'square', 0.22, 330); },
+    lose: function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, 0.22, 'square', 0.12, 0, i * 0.16); }); }
+  };
+  var music = { cur: null };
+  function playMusic(name) {
+    var e = document.getElementById('m_' + name); if (!e || music.cur === e) return;
+    var old = music.cur; music.cur = e;
+    if (old) fade(old, 0, 700, function () { old.pause(); });
+    try { e.currentTime = 0; } catch (x) {}
+    e.volume = 0; e.muted = muted;
+    var p = e.play(); if (p && p.catch) p.catch(function () {});
+    fade(e, CFG.musicVol, 900);
+  }
+  function fade(e, to, ms, done) {
+    var from = e.volume, t0 = now();
+    (function step() {
+      var k = clamp((now() - t0) / ms, 0, 1); e.volume = clamp(from + (to - from) * k, 0, 1);
+      if (k < 1) setTimeout(step, 30); else if (done) done();
+    })();
+  }
+  function duck(on) { if (music.cur) fade(music.cur, on ? CFG.musicVol * 0.35 : CFG.musicVol, 400); }
+
+  /* ============================================================ players */
+  var P = {}, present = {};
+  var TK = ['red', 'blue', 'green', 'yellow'];
+  var TC = { red: ['#FF2E4D', '#B3122E'], blue: ['#29ADFF', '#1A6FB0'], green: ['#1FD15A', '#0E8A35'], yellow: ['#FFD23F', '#C49A00'] };
+  var TNAME = { red: 'האדומים', blue: 'הכחולים', green: 'הירוקים', yellow: 'הצהובים' };
+
+  function band(img, rows) {
+    var c = canvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    var y0 = Math.round(img.height * 0.27), d = x.getImageData(0, y0, img.width, rows), p = d.data;
+    for (var i = 0; i < p.length; i += 4) if (p[i + 3] > 0 && p[i] + p[i + 1] + p[i + 2] > 40) { p[i] = 255; p[i + 1] = 244; p[i + 2] = 224; p[i + 3] = 255; }
+    x.putImageData(d, 0, y0); return c;
+  }
+  function shrink(img, s) {
+    var w = Math.max(8, Math.round(img.width * s)), h = Math.max(8, Math.round(img.height * s)), W2 = w + 2, H2 = h + 2;
+    var c = canvas(W2, H2), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 1, 1, w, h);
+    var d = x.getImageData(0, 0, W2, H2), p = d.data, on = new Uint8Array(W2 * H2), i;
+    for (i = 0; i < W2 * H2; i++) { on[i] = p[i * 4 + 3] > 110 ? 1 : 0; p[i * 4 + 3] = on[i] ? 255 : 0; }
+    for (var y = 0; y < H2; y++) for (var xx = 0; xx < W2; xx++) {
+      var k = y * W2 + xx; if (on[k]) continue;
+      if ((xx > 0 && on[k - 1]) || (xx < W2 - 1 && on[k + 1]) || (y > 0 && on[k - W2]) || (y < H2 - 1 && on[k + W2])) { p[k * 4] = p[k * 4 + 1] = p[k * 4 + 2] = 0; p[k * 4 + 3] = 255; }
+    }
+    x.putImageData(d, 0, 0); return c;
+  }
+  function addPlayer(pid, rec) {
+    if (!rec || !rec.name) return;
+    var pl = P[pid] || (P[pid] = { pid: pid });
+    pl.name = String(rec.name).trim(); pl.group = rec.group || 'home';
+    pl.first = pl.name.split(/\s+/)[0];
+    if (rec.head && rec.head !== pl.src) {
+      pl.src = rec.head;
+      var im = new Image();
+      im.onload = function () { pl.head = im; pl.small = shrink(im, 0.52); pl.mini = band(pl.small, 3); cache = {}; };
+      im.src = rec.head;
+    }
+    names();
+    if (present[pid] != null && G.tk.length && !G.teams[pid] && isPresent(pid)) joinLate(pid);
+  }
+  function names() {
+    var count = {};
+    Object.keys(P).forEach(function (k) { count[P[k].first] = (count[P[k].first] || 0) + 1; });
+    Object.keys(P).forEach(function (k) {
+      var pl = P[k], parts = pl.name.split(/\s+/);
+      pl.show = count[pl.first] > 1 && parts[1] ? pl.first + ' ' + parts[1].charAt(0) + '׳' : pl.first;
+    });
+  }
+  function nm(pid) { var p = P[pid]; return p ? p.show || p.first : '?'; }
+  function isPresent(p) { var v = present[p]; return !!P[p] && v != null && (typeof v !== 'number' || Date.now() - v < 12 * 3600e3); }
+  function presentIds() { return Object.keys(present).filter(isPresent); }
+  var placeholder = null;
+  function placeholderHead() {
+    if (placeholder) return placeholder;
+    var c = canvas(36, 44), x = c.getContext('2d');
+    pxEll(x, 18, 22, 17, 21, '#000'); pxEll(x, 18, 22, 15, 19, '#3A2F5C');
+    x.fillStyle = '#FFE14A'; x.font = '800 22px Rubik'; x.textAlign = 'center'; x.fillText('?', 18, 30);
+    return (placeholder = c);
+  }
+
+  /* ============================================================ fighters */
+  var cache = {};
+  function bbox(c) {
+    var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (var y = 0; y < c.height; y++) for (var x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  function rot(c) {
+    var r = canvas(c.height, c.width), x = r.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.translate(0, c.width); x.rotate(-Math.PI / 2); x.drawImage(c, 0, 0);
+    r._bb = bbox(r); return r;
+  }
+  function drawBB(c, cx, foot, flip) {
+    var bb = c._bb; if (!bb || bb.x1 < 0) return;
+    var mid = (bb.x0 + bb.x1 + 1) / 2;
+    ctx.save();
+    if (flip) { ctx.translate(Math.round(cx), 0); ctx.scale(-1, 1); ctx.translate(-Math.round(cx), 0); }
+    ctx.drawImage(c, Math.round(cx - mid), Math.round(foot - bb.y1 - 1));
+    ctx.restore();
+  }
+  function mini(pid, team, pose, bare) {
+    var key = 'm|' + pid + '|' + team + '|' + pose + (bare ? '|b' : ''); if (cache[key]) return cache[key];
+    var b = A['mini_' + team + '_' + pose + '_body'], a = A['mini_' + team + '_' + pose + '_arms'];
+    if (!b) return null;
+    var c = canvas(80, 116), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.drawImage(b, 0, 0, 80, 116);
+    var pl = P[pid], hd = (pl && pl.mini) || placeholderHead();
+    x.drawImage(hd, 30 - Math.round(hd.width / 2), 82 - hd.height);
+    if (isHost(pid) && A.crown) x.drawImage(A.crown, 21, 82 - hd.height - 7);
+    if (!bare && a) x.drawImage(a, 0, 0, 80, 116);
+    if (pl && pl.mini) cache[key] = c;
+    return c;
+  }
+  function lyingMini(pid, team) {
+    var key = 'l|' + pid + '|' + team; if (cache[key]) return cache[key];
+    var c = mini(pid, team, 'guard', true); if (!c) return null;
+    var r = rot(c); if (P[pid] && P[pid].mini) cache[key] = r;
+    return r;
+  }
+  function drawMini(pid, team, pose, cx, foot, o) {
+    o = o || {};
+    ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
+    if (o.lying) { var r = lyingMini(pid, team); if (r) drawBB(r, cx, foot, o.flip); }
+    else {
+      var c = mini(pid, team, pose);
+      if (c) {
+        if (o.flip) { ctx.translate(Math.round(cx + 30), Math.round(foot - 110)); ctx.scale(-1, 1); ctx.drawImage(c, 0, 0); }
+        else ctx.drawImage(c, Math.round(cx - 30), Math.round(foot - 110));
+      }
+    }
+    ctx.restore();
+  }
+
+  /* the secret: a big fighter, masked until the reveal, then the owner's real head (wounded when hit) */
+  var BIG = { big_guard: [20, 8], big_hurt: [21, 9], big_win: [20, 22] };
+  function pxEll(x, cx, cy, rx, ry, col) {
+    x.fillStyle = col;
+    for (var dy = -ry; dy <= ry; dy++) { var w = Math.round(rx * Math.sqrt(Math.max(0, 1 - dy * dy / (ry * ry)))); x.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2 + 1, 1); }
+  }
+  function wounds(x, hx, hy, hw, hh) {
+    var ex = hx + hw * 0.34, ey = hy + hh * 0.5;
+    pxEll(x, ex, ey, Math.round(hw * 0.15), Math.round(hh * 0.1), 'rgba(34,6,52,0.82)');
+    pxEll(x, ex, ey, Math.round(hw * 0.09), Math.round(hh * 0.055), 'rgba(120,44,150,0.9)');
+    var bx = hx + hw * 0.62, by = hy + hh * 0.17;
+    pxEll(x, bx, by, 7, 6, '#000'); pxEll(x, bx, by, 6, 5, '#FF4F66'); x.fillStyle = '#FFD0D6'; x.fillRect(Math.round(bx - 3), Math.round(by - 3), 2, 2);
+    var cx = Math.round(hx + hw * 0.7), cy = Math.round(hy + hh * 0.68), i;
+    for (i = -6; i <= 6; i++) { x.fillStyle = '#000'; x.fillRect(cx + i - 1, cy + i - 1, 5, 5); x.fillRect(cx + i - 1, cy - i - 1, 5, 5); }
+    for (i = -6; i <= 6; i++) { x.fillStyle = '#F4C98E'; x.fillRect(cx + i, cy + i, 3, 3); x.fillRect(cx + i, cy - i, 3, 3); }
+    x.fillStyle = '#C98B5E'; x.fillRect(cx, cy, 3, 3);
+    var nx = Math.round(hx + hw * 0.47), ny = Math.round(hy + hh * 0.66);
+    x.fillStyle = '#C4123A'; x.fillRect(nx, ny, 2, 7); x.fillRect(nx - 1, ny + 6, 4, 3);
+  }
+  function secretSprite(state, pid) {
+    var key = 's|' + state + '|' + (pid || ''); if (cache[key]) return cache[key];
+    if (state === 'dead') { var h = secretSprite('hurt', pid); if (!h) return null; var r = rot(h); if (h._ok) cache[key] = r; return r; }
+    var bn = state === 'hurt' ? 'big_hurt' : state === 'won' ? 'big_win' : 'big_guard', b = A[bn], meta = BIG[bn];
+    if (!b) return null;
+    var c = canvas(180, 214), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    var ax = 84, ay = 210, by = ay - b.height * K, ok = true;
+    x.drawImage(b, ax - meta[0] * K, by, b.width * K, b.height * K);
+    if (state === 'mask') {
+      var m = A.mask; if (m) x.drawImage(m, ax - m.width, by + meta[1] * K - m.height * K + 8, m.width * K, m.height * K);
+    } else {
+      var pl = P[pid], hd = pl && pl.head; if (!hd) { hd = placeholderHead(); ok = false; }
+      var hx = Math.round(ax - hd.width / 2), hy = by + meta[1] * K - hd.height + 6;
+      x.drawImage(hd, hx, hy);
+      if (state === 'hurt') wounds(x, hx, hy, hd.width, hd.height);
+    }
+    c._ok = ok; c._bb = bbox(c);
+    if (ok) cache[key] = c;
+    return c;
+  }
+  function drawSecret(state, pid, cx, foot, o) {
+    o = o || {}; var c = secretSprite(state, pid); if (!c) return;
+    if (state === 'dead') { drawBB(c, cx + (o.dx || 0), foot, o.flip); return; }
+    ctx.save();
+    if (o.flip) { ctx.translate(Math.round(cx), 0); ctx.scale(-1, 1); ctx.translate(-Math.round(cx), 0); }
+    ctx.drawImage(c, Math.round(cx - 84 + (o.dx || 0)), Math.round(foot - 210));
+    ctx.restore();
+  }
+
+  /* ============================================================ effects */
+  function segBar(n, lost, cx, y, segW, h) {
+    segW = segW || 22; h = h || 12; var w = n * (segW + 4) + 4, x = Math.round(cx - w / 2);
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h + 4);
+    for (var i = 0; i < n; i++) {
+      var sx = x + 2 + i * (segW + 4);
+      ctx.fillStyle = i < lost ? '#C4123A' : '#FFE14A'; ctx.fillRect(sx, y + 2, segW, h);
+      if (i >= lost) { ctx.fillStyle = '#FFF6B0'; ctx.fillRect(sx, y + 2, segW, 3); }
+    }
+  }
+  function burst(cx, cy, size, colors, n, r0) {
+    colors = colors || ['#000000', '#FF2E4D', '#FFE14A', '#FFFFFF']; n = n || 9; r0 = r0 || 0;
+    colors.forEach(function (col, i) {
+      var k = 1 - i * 0.22, ro = size * k, ri = ro * 0.48; ctx.fillStyle = col; ctx.beginPath();
+      for (var j = 0; j < n * 2; j++) { var r = j % 2 ? ri : ro, a = r0 + i * 0.12 + j * Math.PI / n; ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); }
+      ctx.closePath(); ctx.fill();
+    });
+  }
+  function star(cx, cy, r, col) {
+    ctx.fillStyle = col; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath();
+    for (var j = 0; j < 10; j++) { var rr = j % 2 ? r * 0.45 : r, a = -Math.PI / 2 + j * Math.PI / 5; ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  function dizzy(cx, cy, t) { for (var i = 0; i < 3; i++) { var a = t / 300 + i * 2.1; star(cx + 16 * Math.cos(a), cy + 6 * Math.sin(a), 7, '#FFE14A'); } }
+  function sweat(x, y) { ctx.fillStyle = '#000'; ctx.fillRect(x - 1, y - 1, 6, 10); ctx.fillRect(x - 3, y + 3, 10, 8); ctx.fillStyle = '#9FE8FF'; ctx.fillRect(x, y, 4, 8); ctx.fillRect(x - 2, y + 4, 8, 6); ctx.fillStyle = '#fff'; ctx.fillRect(x, y + 1, 2, 2); }
+  function bg(name, dark) {
+    spr(name, 0, 0);
+    if (dark) { ctx.fillStyle = 'rgba(8,4,24,' + dark + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  /* ============================================================ overlay */
+  function clearOv() { ov.innerHTML = ''; }
+  function el(cls, html, style) { var d = document.createElement('div'); d.className = cls; if (html != null) d.innerHTML = html; if (style) d.setAttribute('style', style); ov.appendChild(d); return d; }
+  var toastT = null;
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; stage.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT);
+    toastT = setTimeout(function () { t.style.display = 'none'; }, 3500);
+  }
+  function bubble(text, style, extra) {
+    var b = el('bubble' + (style && style !== 'night' ? ' ' + style : '') + (extra ? ' ' + extra : ''), esc(text));
+    return b.offsetTop + b.offsetHeight;
+  }
+
+  /* ============================================================ game state */
+  var G = { sid: null, phase: 'boot', round: 0, teams: {}, tk: [], score: {}, shown: null, q: null, qi: 0, rq: [], used: {}, votes: {}, boss: null, fin: null, hp: { team: CFG.hp, boss: CFG.hp }, seq: 0, extra: {} };
+  function members(t) { return Object.keys(G.teams).filter(function (p) { return G.teams[p] === t && isPresent(p); }).sort(); }
+  function shownNames() { var o = {}; Object.keys(P).forEach(function (k) { o[k] = nm(k); }); return o; }
+  function pub(extra) {
+    G.seq++; G.extra = extra || {};
+    var g = Object.assign({ phase: G.phase, round: G.round, teams: G.teams, names: shownNames(), score: G.score, seq: G.seq, game: AR.game, host: HOST, ps: AR.ps, at: Date.now() }, G.extra);
+    return db.put('game', g).catch(function (e) { console.warn('publish failed', e); toast('אין חיבור לשרת · מנסה שוב'); });
+  }
+  var SAVE_KEY = DEMO ? 'sf_tv_demo_v1' : 'sf_tv_save_v1';
+  function save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ at: Date.now(), sid: G.sid, score: G.score, used: G.used, teams: G.teams, tk: G.tk, round: G.round, qi: G.qi,
+        rq: G.rq.map(function (q) { return q.id; }), fin: G.fin, hp: G.hp, ar: AR, host: HOST }));
+    } catch (e) {}
+  }
+  function loadSave() {
+    try { var s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && Date.now() - s.at < 12 * 3600e3) return s; } catch (e) {}
+    return null;
+  }
+  function restore(s) {
+    G.sid = s.sid || Date.now().toString(36); G.score = s.score || {}; G.used = s.used || {}; G.teams = s.teams || {}; G.tk = s.tk || []; G.round = s.round || 1; G.qi = s.qi || 0;
+    var byId = {};
+    (CONTENT.r1 || []).concat(CONTENT.r2 || [], CONTENT.r3 || []).forEach(function (q) { byId[q.id] = q; });
+    G.rq = (s.rq || []).map(function (id) { return byId[id]; }).filter(Boolean);
+    G.fin = s.fin || null; G.hp = s.hp || { team: CFG.hp, boss: CFG.hp };
+    if (s.ar) Object.assign(AR, s.ar); if (s.host && !HOST) HOST = s.host;
+  }
+
+  /* ----- the team draw: both groups in every team, couples apart ----- */
+  function drawTeams1() {
+    var ids = presentIds(), T = ids.length >= 12 ? 4 : ids.length >= 9 ? 3 : 2;
+    G.tk = TK.slice(0, T);
+    var bez = shuffle(ids.filter(function (p) { return P[p].group === 'bezalel'; }));
+    var home = shuffle(ids.filter(function (p) { return P[p].group !== 'bezalel'; }));
+    var big = bez.length >= home.length ? bez : home, small = big === bez ? home : bez, L = [];
+    while (big.length || small.length) { if (big.length) L.push(big.shift()); if (small.length) L.push(small.shift()); }
+    var teams = G.tk.map(function () { return []; });
+    L.forEach(function (p, i) { var r = Math.floor(i / T), k = i % T; teams[r % 2 ? T - 1 - k : k].push(p); });
+    var where = function (p) { for (var i = 0; i < T; i++) if (teams[i].indexOf(p) >= 0) return i; return -1; };
+    var couples = (CONTENT.couples || []).filter(function (c) { return c && c.length === 2; });
+    for (var pass = 0; pass < 3; pass++) couples.forEach(function (cp) {
+      var a = cp[0], b = cp[1], ta = where(a), tb = where(b);
+      if (ta < 0 || ta !== tb) return;
+      var order = shuffle(G.tk.map(function (x, i) { return i; }));
+      for (var n = 0; n < order.length; n++) {
+        var i = order[n]; if (i === ta) continue;
+        var c = teams[i].filter(function (p) { return P[p].group === P[b].group; })[0];
+        if (c) { teams[ta][teams[ta].indexOf(b)] = c; teams[i][teams[i].indexOf(c)] = b; return; }
+      }
+    });
+    G.teams = {};
+    G.tk.forEach(function (k, i) { teams[i].forEach(function (p) { G.teams[p] = k; }); if (G.score[k] == null) G.score[k] = 0; });
+  }
+  function joinLate(pid) {
+    if (G.teams[pid] || !G.tk.length) return;
+    var best = G.tk.slice().sort(function (a, b) { return members(a).length - members(b).length; })[0];
+    G.teams[pid] = best; cache = {}; save();
+    toast(nm(pid) + ' הצטרף/ה ל' + TNAME[best]);
+    if (G.phase !== 'boot') pub(G.extra);
+  }
+
+  /* ----- questions and the rules ----- */
+  function ownersOf(q) { return q.owners || (q.owner ? [q.owner] : []); }
+  function ready(q) { return ownersOf(q).every(function (o) { return isPresent(o) && G.teams[o]; }); }
+  function buildRound(r) {
+    var list = (r === 1 ? CONTENT.r1 : CONTENT.r2) || [], max = r === 1 ? CFG.r1Max : CFG.r2Max;
+    var taken = {};
+    return list.filter(function (q) { if (!ready(q) || !fresh(q)) return false; var ss = srcOf(q); if (ss.some(function (s) { return taken[s]; })) return false; ss.forEach(function (s) { taken[s] = 1; }); return true; }).slice(0, max);
+  }
+  /* a team's answer: the face with the most votes (a tie counts as no answer); for a mix, the top two */
+  function pick(cnt, n) {
+    var faces = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    if (!faces.length) return [];
+    if (n === 1) return faces.length > 1 && cnt[faces[0]] === cnt[faces[1]] ? [] : [faces[0]];
+    if (faces.length <= 2) return faces;
+    var c2 = cnt[faces[1]], S = faces.filter(function (f) { return cnt[f] >= c2; });
+    return S.length <= 2 ? S : faces.filter(function (f) { return cnt[f] > c2; });
+  }
+  function teamAnswer(t, votes, n) {
+    var cnt = {};
+    members(t).forEach(function (p) {
+      var seen = {};
+      toArr(votes[p]).slice(0, n).map(function (f) { return f === '__me' ? p : f; }).forEach(function (f) { if (seen[f]) return; seen[f] = 1; cnt[f] = (cnt[f] || 0) + 1; });
+    });
+    return pick(cnt, n);
+  }
+  function evaluate(q, votes) {
+    var owners = ownersOf(q), n = owners.length, ans = {}, res = { teams: {}, owners: [] };
+    G.tk.forEach(function (t) { ans[t] = teamAnswer(t, votes, n); res.teams[t] = { pts: 0, hits: 0, ans: ans[t] }; });
+    owners.forEach(function (o) {
+      var ot = G.teams[o], att = G.tk.filter(function (t) { return t !== ot; });
+      var cor = att.filter(function (t) { return ans[t].indexOf(o) >= 0; });
+      var fate = !cor.length ? 'won' : cor.length === att.length ? 'dead' : 'hurt';
+      cor.forEach(function (t) { res.teams[t].pts += 100; res.teams[t].hits++; });
+      if (res.teams[ot]) res.teams[ot].pts += fate === 'won' ? 100 : fate === 'dead' ? -100 : 0;
+      res.owners.push({ pid: o, team: ot, correct: cor, att: att, fate: fate });
+    });
+    return res;
+  }
+
+  /* ============================================================ layout */
+  function clusterSlots() {
+    var T = G.tk.length, left = Math.ceil(T / 2), out = {};
+    G.tk.forEach(function (t, i) {
+      var side = i < left ? 'L' : 'R', j = side === 'L' ? i : T - 1 - i;
+      out[t] = { side: side, x0: side === 'L' ? (j === 0 ? 46 : 176) : (j === 0 ? W - 46 : W - 176) };
+    });
+    return out;
+  }
+  function clusterSpots(t, slot) {
+    return members(t).map(function (p, i) {
+      var back = i % 2 === 0, col = Math.floor(i / 2), dx = col * 34 + (back ? 17 : 0);
+      return { pid: p, x: slot.side === 'L' ? slot.x0 + dx : slot.x0 - dx, y: back ? BACK : FRONT };
+    });
+  }
+  function secretXs(n) { return n > 1 ? [W / 2 - 50, W / 2 + 50] : [W / 2]; }
+  function boxXs() { var T = G.tk.length; return T >= 4 ? [8, 180, 420, 592] : T === 3 ? [8, 180, 592] : [180, 420]; }
+  var STYLE = { 1: 'night', 2: 'grit', 3: 'pop' };
+  function teamBox(t, x, y, style) {
+    var w = 168, h = 40, c = TC[t];
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+    if (style === 'grit') {
+      ctx.fillStyle = '#140C18'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      ctx.fillStyle = c[0]; ctx.fillRect(x + 2, y + h - 8, w - 4, 6); ctx.fillRect(x + w - 12, y + 2, 10, h - 8);
+    } else {
+      ctx.fillStyle = '#E0B341'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      ctx.fillStyle = '#0E1638'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+      ctx.fillStyle = c[0]; ctx.fillRect(x + 6, y + h - 10, w - 12, 4);
+    }
+    var tn = A['tn_' + style + '_' + t];
+    if (tn) spr(tn, x + w - tn.width * K - (style === 'grit' ? 18 : 10), y + Math.round((h - 6 - tn.height * K) / 2));
+    var v = G.shown && G.shown[t] != null ? G.shown[t] : G.score[t] || 0;
+    num(String(Math.round(v)), style === 'grit' ? 'd7w' : 'd7y', x + 10, y + Math.round((h - 6 - MF.d7y.ch * K) / 2));
+  }
+  function hud(style, secs) {
+    var xs = boxXs();
+    G.tk.forEach(function (t, i) { teamBox(t, xs[i], 8, style); });
+    if (secs != null) num(String(Math.max(0, Math.ceil(secs))).padStart(2, '0'), style === 'grit' ? 'd14r' : 'd14y', W / 2, 9, 'center');
+  }
+
+  /* ============================================================ actors */
+  function Actor(o) { return Object.assign({ x: 0, y: 0, hx: 0, hy: 0, pose: 'guard', flip: false, lying: false, tw: null, dizzy: false, sweat: false, ph: 0 }, o); }
+  function moveTo(a, x, y, dur, delay, arc) { a.tw = { x0: a.x, y0: a.y, x1: x, y1: y, t0: now() + (delay || 0), d: dur, arc: arc || 0 }; }
+  function stepActor(a, t) {
+    var w = a.tw; if (!w || t < w.t0) return;
+    var k = clamp((t - w.t0) / w.d, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    a.x = w.x0 + (w.x1 - w.x0) * e; a.y = w.y0 + (w.y1 - w.y0) * e - Math.sin(Math.PI * k) * w.arc;
+    if (k >= 1) a.tw = null;
+  }
+  function drawActors(list, t) {
+    list.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (a) {
+      stepActor(a, t);
+      var bob = a.lying || a.tw || a.pose !== 'guard' ? 0 : (Math.floor(t / 360 + a.ph) % 2) * 2;
+      drawMini(a.pid, a.team, a.pose, a.x, a.y - bob, { flip: a.flip, lying: a.lying });
+      if (a.dizzy) dizzy(a.x + (a.flip ? 16 : -16), a.y - 52, t);
+      if (a.sweat && !a.lying) sweat(a.x + (a.flip ? -26 : 18), a.y - 76 + (Math.floor(t / 400) % 2) * 3);
+    });
+  }
+  function teamActors() {
+    var slots = clusterSlots(), list = [];
+    G.tk.forEach(function (t) {
+      clusterSpots(t, slots[t]).forEach(function (s, i) {
+        list.push(Actor({ pid: s.pid, team: t, x: s.x, y: s.y, hx: s.x, hy: s.y, flip: slots[t].side === 'R', ph: i * 0.37 }));
+      });
+    });
+    return list;
+  }
+  function plate(t, cx, y, voted, total) {
+    var sq = 14, gap = 4, w = total * sq + (total - 1) * gap + 12, x = Math.round(cx - w / 2);
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, sq + 12);
+    ctx.fillStyle = '#1A1426'; ctx.fillRect(x + 2, y + 2, w - 4, sq + 8);
+    for (var i = 0; i < total; i++) {
+      var sx = x + 6 + i * (sq + gap);
+      if (i < voted) {
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(sx, y + 6, sq, sq); ctx.fillStyle = TC[t][0]; ctx.fillRect(sx + 2, y + 8, sq - 4, sq - 4);
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(sx + 3, y + 12, 2, 2); ctx.fillRect(sx + 5, y + 14, 2, 2); ctx.fillRect(sx + 7, y + 12, 2, 2); ctx.fillRect(sx + 9, y + 10, 2, 2);
+      } else { ctx.fillStyle = '#6A6480'; ctx.fillRect(sx, y + 6, sq, sq); ctx.fillStyle = '#3A3448'; ctx.fillRect(sx + 2, y + 8, sq - 4, sq - 4); }
+    }
+  }
+  function plates(owners, votes) {
+    var slots = clusterSlots();
+    G.tk.forEach(function (t) {
+      var ms = members(t); if (!ms.length) return;
+      var voted = ms.filter(function (p) { return toArr(votes[p]).length >= owners; }).length;
+      var sp = clusterSpots(t, slots[t]), cx = sp.reduce(function (s, a) { return s + a.x; }, 0) / sp.length;
+      plate(t, cx, PLATEY, voted, ms.length);
+    });
+  }
+
+  /* ============================================================ scenes */
+  var S = {}, cur = null, curName = '', t0 = 0, events = [], shake = 0;
+  function go(name, arg) {
+    events = []; clearOv(); cur = S[name]; curName = name; t0 = now();
+    if (cur.enter) cur.enter(arg);
+  }
+  function at(ms, fn) { events.push({ t: t0 + ms, fn: fn }); }
+  function runEvents(t) {
+    var due = events.filter(function (e) { return t >= e.t; });
+    events = events.filter(function (e) { return t < e.t; });
+    due.forEach(function (e) { e.fn(); });
+  }
+  function next() { if (help || !cur) return; if (cur.next) cur.next(); }
+  function shakeX(t) { return shake && t - shake < 260 ? Math.round(Math.sin(t / 18) * 6) : 0; }
+
+  /* ---------- boot ---------- */
+  function hasContent() { return !!(CONTENT.r1 && CONTENT.r1.length); }
+  S.boot = {
+    enter: function () {
+      this.saved = loadSave();
+      if (!DEMO && !hasContent()) {
+        el('note', 'הסודות עוד לא נטענו למשחק, אז אפשר רק לנסות אותו:<br><b>D</b> · מצב הדגמה עם שחקנים מדומים · <b>F</b> מסך מלא', 'top:290px;font-size:16px');
+        return;
+      }
+      el('note', 'לחצו <b>רווח</b> כדי להתחיל · <b>F</b> מסך מלא · <b>H</b> עזרה', 'top:290px;font-size:16px');
+      if (this.saved) el('note', 'יש משחק שנעצר באמצע · <b>R</b> כדי להמשיך ממנו', 'top:322px;font-size:14px');
+      if (DEMO) el('note', 'מצב הדגמה: שחקנים מדומים, בלי טלפונים', 'top:350px;color:#FF8A9F');
+    },
+    draw: function () { bg('bg_jerusalem', 0.55); sprC('logo', W / 2, 70); sprC('tagline', W / 2, 172); },
+    next: function () { if (!DEMO && !hasContent()) { toast('קודם צריך את קובץ הסודות · D להדגמה'); return; } ac(); playMusic('title'); go('lobby'); },
+    resume: function () { if (!this.saved || (!DEMO && !hasContent())) return; ac(); restore(this.saved); playMusic(G.round === 3 ? 'boss' : 'title'); go('scores'); }
+  };
+
+  /* ---------- lobby: scan and join ---------- */
+  var seen = {};
+  S.lobby = {
+    enter: function () {
+      if (!G.sid) G.sid = Date.now().toString(36);
+      G.phase = 'lobby'; pub();
+      el('note', 'סרקו כדי להצטרף', 'top:292px;left:0;right:auto;width:196px;font-size:15px;color:#FFF4E0');
+      el('note', 'asaft.video/party', 'top:314px;left:0;right:auto;width:196px;font-size:12px');
+      this.count = el('note', '', 'top:150px;left:196px;right:0;font-size:16px;color:#FFE14A');
+    },
+    draw: function (t) {
+      bg('bg_jerusalem', 0.5);
+      sprC('logo', W / 2, 14); sprC('tagline', W / 2, 108);
+      if (A.qr) { ctx.fillStyle = '#000'; ctx.fillRect(36, 160, 124, 124); ctx.fillStyle = '#FFF4E0'; ctx.fillRect(40, 164, 116, 116); spr('qr', 44, 168, { s: 4 }); }
+      var ids = presentIds().sort(function (a, b) { return (present[a] || 0) - (present[b] || 0); });
+      this.count.textContent = ids.length ? ids.length + ' לוחמים בפנים' : 'מחכים ללוחמים…';
+      ids.slice(0, 44).forEach(function (p, i) {
+        if (!seen[p]) { seen[p] = t; SFX.coin(); toast(nm(p) + ' בפנים!'); }
+        var row = Math.floor(i / 11), col = i % 11;
+        var x = 236 + col * 46 + (row % 2) * 20, y = 262 + row * 54;
+        var age = t - seen[p], drop = age < 300 ? (1 - age / 300) * 60 : 0;
+        drawMini(p, 'white', 'guard', x, y - drop - (Math.floor(t / 330 + i * 0.4) % 2) * 2);
+      });
+    },
+    next: function () {
+      if (presentIds().length < 2) { toast('צריך לפחות שני לוחמים'); return; }
+      go('teams');
+    }
+  };
+
+  /* ---------- the team draw ---------- */
+  S.teams = {
+    enter: function () {
+      drawTeams(); G.round = 1; G.qi = 0; G.rq = []; save();
+      G.phase = 'teams'; pub();
+      var self = this, T = G.tk.length, colW = W / T, order = [];
+      this.shown = {}; this.pos = {};
+      G.tk.forEach(function (tk, i) {
+        var cx = colW * i + colW / 2;
+        members(tk).forEach(function (p, j) {
+          order.push(p);
+          var n = members(tk).length, cols = n > 6 ? 3 : 2, sp = cols === 3 ? 50 : 56;
+          self.pos[p] = { x: cx - sp * (cols - 1) / 2 + (j % cols) * sp, y: 178 + Math.floor(j / cols) * 88, t: tk };
+        });
+      });
+      order.forEach(function (p, i) {
+        at(500 + i * 200, function () {
+          self.shown[p] = now(); SFX.coin();
+          var ps = self.pos[p];
+          el('tag', esc(nm(p)), 'left:' + (ps.x - 40) + 'px;top:' + (ps.y + 1) + 'px');
+        });
+      });
+      at(700 + order.length * 200, function () { SFX.win(); });
+    },
+    draw: function (t) {
+      bg('bg_jerusalem', 0.62); sprC('c_night_teams', W / 2, 8);
+      var self = this, colW = W / G.tk.length;
+      G.tk.forEach(function (tk, i) { sprC('tnbig_' + tk, colW * i + colW / 2, 66); });
+      Object.keys(this.pos).forEach(function (p) {
+        if (!self.shown[p]) return;
+        var ps = self.pos[p], age = t - self.shown[p], drop = age < 250 ? (1 - age / 250) * 50 : 0;
+        drawMini(p, ps.t, 'cheer', ps.x, ps.y - drop);
+      });
+    },
+    next: function () { if (events.length) { events.forEach(function (e) { e.fn(); }); events = []; return; } go('intro', 1); }
+  };
+
+  /* ---------- round intro ---------- */
+  S.intro = {
+    enter: function (r) {
+      G.round = r; G.rq = buildRound(r); G.qi = 0; this.r = r; this.fight = 0; save();
+      playMusic(r === 1 ? 'jerusalem' : 'telaviv');
+      G.phase = 'intro'; pub({ n: G.rq.length });
+      if (!G.rq.length) el('note', 'אין סודות מוכנים לסבב הזה · רווח כדי לדלג', 'top:300px;font-size:15px;color:#FF8A9F');
+      else if (r === 2) el('note', 'בכל סיפור מעורבבים שני סודות של שני אנשים · בחרו שני פרצופים', 'top:224px;font-size:15px;color:#FFF4E0');
+    },
+    draw: function (t) {
+      var r = this.r, st = STYLE[r], age = t - t0;
+      bg(r === 1 ? 'bg_jerusalem' : 'bg_telaviv', 0.35);
+      if (age > 150) sprC('c_' + st + '_round' + r, W / 2, 104);
+      if (age > 700) sprC('c_' + st + '_title_r' + r, W / 2, 162);
+      if (this.fight) sprC('c_' + st + '_fight', W / 2, 258);
+    },
+    next: function () {
+      if (!G.rq.length) { go('scores'); return; }
+      if (this.fight) return;
+      this.fight = now(); SFX.fight();
+      at(now() - t0 + 900, function () { go('vote'); });
+    }
+  };
+
+  /* ---------- vote: the masked secret in the middle, phones vote ---------- */
+  var voteSub = null, bossSub = null;
+  function listenVotes(qid) {
+    if (voteSub) voteSub.close();
+    voteSub = db.listen('votes/' + qid, function (v) { G.votes = v || {}; });
+  }
+  function stopListen() { if (voteSub) { voteSub.close(); voteSub = null; } if (bossSub) { bossSub.close(); bossSub = null; } }
+  function timerTick(self) {
+    var left = self.left() / 1000;
+    if (!self.paused && left <= 10 && left > 0 && Math.ceil(left) < self.lastTick) { self.lastTick = Math.ceil(left); SFX.tick(); }
+    return left;
+  }
+  var timerMix = {
+    left: function () { return this.paused ? this.paused : this.end - now(); },
+    pause: function () {
+      if (this.done) return;
+      if (this.paused) { this.end = now() + this.paused; this.paused = 0; toast('ממשיכים'); pub(Object.assign({}, G.extra, { ends: Date.now() + (this.end - now()), paused: false })); }
+      else { this.paused = Math.max(1, this.end - now()); toast('הטיימר עצר · P כדי להמשיך'); pub(Object.assign({}, G.extra, { paused: true })); }
+    },
+    finish: function (scene) { if (this.done) return; this.done = true; go(scene); }
+  };
+  S.vote = Object.assign({}, timerMix, {
+    enter: function () {
+      var q = G.q = G.rq[G.qi]; markUsed(q); G.votes = {}; G.qid = G.sid + '-' + q.id;
+      playMusic(G.round === 1 ? 'jerusalem' : 'telaviv');
+      var owners = this.owners = ownersOf(q), secs = owners.length > 1 ? CFG.mixSecs : CFG.voteSecs;
+      this.end = now() + secs * 1000; this.lastTick = 99; this.paused = 0; this.done = false;
+      this.actors = teamActors(); this.xs = secretXs(owners.length);
+      G.phase = 'vote';
+      pub({ qid: G.qid, n: owners.length, text: q.text, secs: secs, ends: Date.now() + secs * 1000, faces: presentIds(), qn: G.qi + 1, qt: G.rq.length,
+        own: owners.map(function (o) { return SFHASH(G.qid + '|' + o); }) });
+      listenVotes(G.qid);
+      if (DEMO) demoVotes(q, secs);
+      var bottom = bubble(q.text, STYLE[G.round]);
+      el('note', owners.length > 1 ? 'שני סודות מעורבבים · בחרו שני פרצופים' : 'של מי הסוד? · ' + (G.qi + 1) + ' מתוך ' + G.rq.length, 'top:' + (bottom + 8) + 'px;font-size:13px;color:#FFE14A');
+      duck(false);
+    },
+    draw: function (t) {
+      var self = this, mix = this.xs.length > 1;
+      bg(G.round === 1 ? 'bg_jerusalem' : 'bg_telaviv');
+      this.xs.forEach(function (x, i) { drawSecret('mask', null, x, SFOOT, { flip: mix && i === 0 }); segBar(G.tk.length - 1, 0, x, BARY); });
+      drawActors(this.actors, t);
+      plates(this.owners.length, G.votes);
+      var left = timerTick(this);
+      hud(STYLE[G.round], left);
+      if (!this.paused && left <= 0) this.finish('reveal');
+    },
+    next: function () { this.finish('reveal'); }
+  });
+
+  /* ---------- reveal: the mask flies, the correct teams jump on the secret ---------- */
+  S.reveal = {
+    enter: function () {
+      stopListen();
+      var q = G.q, owners = ownersOf(q), self = this, st = STYLE[G.round], mix = owners.length > 1;
+      var res = this.res = evaluate(q, G.votes);
+      this.actors = teamActors(); this.xs = secretXs(owners.length);
+      this.state = owners.map(function () { return 'mask'; }); this.lost = owners.map(function () { return 0; });
+      this.flinch = owners.map(function () { return 0; });
+      this.masks = []; this.fx = []; this.call = null; this.pops = []; this.countN = 0; this.countT = 0;
+      G.shown = Object.assign({}, G.score); G.phase = 'reveal';
+      pub({ qid: G.qid, n: owners.length, text: q.text });
+      var bottom = bubble(q.text, st, mix ? 'small' : '');
+      var nameTop = bottom + 6;
+      this.capY = Math.min(bottom + 40, 192);
+      SFX.buzz(); this.call = { name: 'c_' + st + '_time', t: now(), dur: 850 };
+      duck(true);
+      var T = 950;
+      if (mix) {
+        at(T, function () { self.cd = el('owner', 'על שלוש, מי שזה הסיפור שלו קם!', 'top:' + nameTop + 'px;font-size:21px'); });
+        [3, 2, 1].forEach(function (n, k) { at(T + 700 + k * 900, function () { self.countN = n; self.countT = now(); SFX.tick(); }); });
+        at(T + 700 + 2700, function () { self.countN = 0; if (self.cd) self.cd.remove(); self.call = { name: 'c_grit_standup', t: now(), dur: 1300 }; SFX.fight(); });
+        T += 700 + 2700 + 1400;
+      }
+      at(T, function () {
+        SFX.whoosh();
+        owners.forEach(function (o, i) { self.state[i] = 'face'; self.masks.push({ x: self.xs[i], t: now(), dir: mix ? (i ? 1 : -1) : -1 }); });
+        var nms = owners.map(function (o) { return '<span style="color:' + (TC[G.teams[o]] || ['#fff'])[0] + '">' + esc(nm(o)) + '</span>'; });
+        el('owner', (mix ? 'הסודות של ' + nms.join(' ו') : 'הסוד של ' + nms[0]) + '!', 'top:' + nameTop + 'px');
+        self.actors.forEach(function (a) { if (owners.some(function (o) { return G.teams[o] === a.team; })) a.sweat = true; });
+      });
+      T += 1500;
+      res.owners.forEach(function (o, i) {
+        var tx = self.xs[i];
+        if (o.correct.length) {
+          at(T, function () {
+            self.actors.forEach(function (a) {
+              if (o.correct.indexOf(a.team) < 0) return;
+              var side = a.hx < tx ? -1 : 1, k = members(a.team).indexOf(a.pid);
+              a.pose = 'jump'; a.flip = side > 0; a.sweat = false;
+              moveTo(a, tx + side * (60 + (k % 2) * 32), SFOOT - 66 + (k % 3) * 30, 360, k * 45, 44);
+            });
+          });
+          o.correct.forEach(function (tm, j) {
+            at(T + 430 + j * 260, function () {
+              self.lost[i] = Math.min(o.att.length, self.lost[i] + 1); self.flinch[i] = now(); SFX.hit(); shake = now();
+              self.fx.push({ x: tx + (j % 2 ? 34 : -34), y: SFOOT - 128 + (j % 3) * 22, t: now(), c: TC[tm][0] });
+              self.actors.forEach(function (a) { if (a.team === tm) a.pose = 'punch'; });
+            });
+          });
+          T += 430 + o.correct.length * 260 + 380;
+          at(T, function () {
+            self.actors.forEach(function (a) {
+              if (o.correct.indexOf(a.team) < 0) return;
+              a.pose = 'guard'; a.flip = a.hx > W / 2; moveTo(a, a.hx, a.hy, 360, 0, 26);
+            });
+          });
+        }
+        at(T, function () {
+          self.state[i] = o.fate === 'dead' ? 'dead' : o.fate === 'won' ? 'won' : 'hurt';
+          self.call = { name: 'c_' + st + '_' + (o.fate === 'dead' ? 'ko' : o.fate === 'won' ? 'won' : 'hurt'), t: now(), dur: 1700 };
+          if (o.fate === 'dead') { SFX.ko(); shake = now(); } else if (o.fate === 'won') SFX.win(); else SFX.fall();
+          if (o.fate === 'won') self.actors.forEach(function (a) { if (a.team === o.team) { a.pose = 'cheer'; a.sweat = false; } });
+        });
+        T += 1800;
+      });
+      at(T, function () {
+        var fell = false;
+        self.actors.forEach(function (a) {
+          var r = res.teams[a.team];
+          var owner = res.owners.some(function (o) { return o.team === a.team; });
+          if (!owner && r && r.hits === 0 && !a.lying) { a.lying = true; a.dizzy = true; fell = true; }
+        });
+        if (fell) SFX.fall();
+      });
+      T += 700;
+      at(T, function () {
+        var slots = clusterSlots();
+        G.tk.forEach(function (t) {
+          var p = res.teams[t].pts; if (!p) return;
+          var sp = clusterSpots(t, slots[t]), cx = sp.length ? sp.reduce(function (s, a) { return s + a.x; }, 0) / sp.length : W / 2;
+          self.pops.push({ t: now(), x: cx, v: p });
+          G.score[t] = (G.score[t] || 0) + p;
+        });
+        self.from = Object.assign({}, G.shown); self.countT = now(); duck(false);
+        if (self.pops.length) SFX.coin();
+        G.qi++; save();
+        pub({ qid: G.qid, n: owners.length, text: q.text, score: G.score, done: true, res: { teams: res.teams, owners: res.owners.map(function (o) { return { pid: o.pid, team: o.team, fate: o.fate, correct: o.correct }; }) } });
+      });
+    },
+    draw: function (t) {
+      var self = this, st = STYLE[G.round], mix = this.xs.length > 1;
+      bg(G.round === 1 ? 'bg_jerusalem' : 'bg_telaviv');
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      this.xs.forEach(function (x, i) {
+        var fl = self.flinch[i] && t - self.flinch[i] < 160 ? (Math.floor((t - self.flinch[i]) / 40) % 2 ? 4 : -4) : 0;
+        if (self.state[i] === 'dead') {
+          var dx = mix ? (i === 0 ? -44 : 44) : 0, fl2 = mix && i === 1;
+          drawSecret('dead', self.res.owners[i].pid, x + dx, SFOOT, { flip: fl2 });
+          dizzy(x + dx + (fl2 ? 40 : -40), SFOOT - 62, t);
+        } else drawSecret(self.state[i], self.res.owners[i].pid, x, SFOOT, { flip: mix && i === 0, dx: fl });
+        segBar(Math.max(1, self.res.owners[i].att.length), self.lost[i], x, BARY);
+      });
+      drawActors(this.actors, t);
+      this.fx.forEach(function (f) { var a = t - f.t; if (a < 450) burst(f.x, f.y, 24 + a / 28, ['#000000', f.c, '#FFE14A', '#FFFFFF'], 10, a / 200); });
+      this.masks.forEach(function (m) {
+        var a = (t - m.t) / 1000; if (a > 1.3) return;
+        spr('mask', m.x - 38 + m.dir * a * 170, SFOOT - 190 - a * 240 + a * a * 140, { rot: m.dir * a * 5 });
+      });
+      ctx.restore();
+      if (this.countT && this.from) {
+        var k = clamp((t - this.countT) / 900, 0, 1);
+        G.tk.forEach(function (tk) { G.shown[tk] = self.from[tk] + (G.score[tk] - self.from[tk]) * k; });
+      }
+      hud(st, 0);
+      this.pops.forEach(function (p) { var a = t - p.t; if (a < 4000) num((p.v > 0 ? '+' : '') + p.v, p.v > 0 ? 'd10y' : 'd10r', p.x, PLATEY - 4 - Math.min(a / 25, 18), 'center'); });
+      if (this.countN) { var ca = t - this.countT; num(String(this.countN), 'd14y', W / 2, this.capY - 4 - (ca < 100 ? (100 - ca) / 6 : 0), 'center', 4); }
+      if (this.call) {
+        var c = this.call, a = t - c.t;
+        if (a < c.dur) sprC(c.name, W / 2, this.capY - (a < 120 ? (120 - a) / 4 : 0));
+      }
+    },
+    next: function () {
+      if (events.length) return;
+      G.shown = null;
+      if (G.qi < G.rq.length) go('vote'); else go('scores');
+    }
+  };
+
+  /* ---------- the score table ---------- */
+  function ranking() { return G.tk.slice().sort(function (a, b) { return (G.score[b] || 0) - (G.score[a] || 0); }); }
+  S.scores = {
+    enter: function () {
+      G.shown = null; G.phase = 'scores'; save(); pub();
+      if (G.round !== 3) playMusic('title');
+      this.order = ranking();
+      this.order.forEach(function (t, i) {
+        var y = 84 + i * 80, ms = members(t).map(function (p) { return esc(nm(p)); }).join(' · ');
+        el('row', '<span style="color:' + TC[t][0] + '">' + TNAME[t] + '</span>', 'top:' + (y + 10) + 'px;right:96px');
+        el('row', '<span style="font:700 12px Rubik;color:#C9BFE8;white-space:nowrap">' + ms + '</span>', 'top:' + (y + 40) + 'px;right:96px;max-width:270px;overflow:hidden');
+      });
+      var nxt = G.round === 3 ? 'ממשיכים לקרב הבוס' : G.qi < G.rq.length ? 'ממשיכים מאותו מקום' : G.round <= 1 ? 'הבא בתור: המיקסר' : 'הבא בתור: קרב הבוס';
+      el('note', nxt + ' · רווח', 'top:404px;font-size:13px');
+      SFX.win();
+    },
+    draw: function (t) {
+      bg('bg_jerusalem', 0.72); sprC('c_night_scores', W / 2, 10);
+      this.order.forEach(function (tk, i) {
+        var y = 84 + i * 80;
+        ctx.fillStyle = '#000'; ctx.fillRect(36, y - 4, W - 72, 70);
+        ctx.fillStyle = i === 0 ? '#2A1A58' : '#1E1240'; ctx.fillRect(39, y - 1, W - 78, 64);
+        ctx.fillStyle = TC[tk][0]; ctx.fillRect(W - 50, y - 1, 11, 64);
+        num(String(i + 1), i === 0 ? 'd14y' : 'd14w', W - 72, y + 14, 'center');
+        num(String(G.score[tk] || 0), i === 0 ? 'd14y' : 'd14w', 60, y + 14);
+        members(tk).slice(0, 7).forEach(function (p, j) {
+          var hd = P[p] && P[p].mini; if (hd) ctx.drawImage(hd, 196 + j * 34, y + 8 + (Math.floor(t / 400 + j) % 2) * 2);
+        });
+      });
+    },
+    next: function () {
+      if (G.round === 3) { playMusic('boss'); go('fvote'); return; }
+      if (G.qi < G.rq.length) { go('vote'); return; }
+      if (G.round <= 1) go('intro', 2); else go('finalIntro');
+    }
+  };
+
+  /* ---------- the final: the leading team against the boss ---------- */
+  function leader() {
+    var r = ranking(), top = G.score[r[0]] || 0;
+    return shuffle(r.filter(function (t) { return (G.score[t] || 0) === top; }))[0];
+  }
+  function finalPool() {
+    return (CONTENT.r3 || []).concat(CONTENT.r1 || []).filter(function (q) {
+      var o = ownersOf(q); return o.length === 1 && isPresent(o[0]) && G.teams[o[0]] && G.teams[o[0]] !== G.fin && fresh(q) && !isHost(o[0]);
+    });
+  }
+  function finalActors() {
+    return members(G.fin).filter(function (p) { return !isHost(p); }).map(function (p, i) {
+      var back = i % 2 === 0, col = Math.floor(i / 2), x = 96 + col * 50 + (back ? 25 : 0), y = back ? BACK : FRONT;
+      return Actor({ pid: p, team: G.fin, x: x, y: y, hx: x, hy: y, ph: i * 0.4 });
+    });
+  }
+  var BOSSX = 528, BOSSFOOT = 420;
+  function drawBoss(dx, down) {
+    var b = A.boss; if (!b) return;
+    spr('boss', BOSSX + (dx || 0), BOSSFOOT - b.height * K + (down ? 70 : 0), { rot: down ? -0.22 : 0 });
+  }
+  function duelHud(secs) {
+    segBar(CFG.hp, CFG.hp - G.hp.team, 170, 10, 112, 16);
+    segBar(CFG.hp, CFG.hp - G.hp.boss, W - 170, 10, 112, 16);
+    sprC('tnbig_' + G.fin, 170, 32); sprC('boss_name', W - 170, 36);
+    if (secs != null) num(String(Math.max(0, Math.ceil(secs))).padStart(2, '0'), 'd14w', W / 2, 8, 'center');
+    else sprC('c_pop_vs', W / 2, 6);
+  }
+  S.finalIntro = {
+    enter: function () {
+      G.fin = leader(); G.hp = { team: CFG.hp, boss: CFG.hp }; G.round = 3; save();
+      this.actors = finalActors(); playMusic('boss'); SFX.fight();
+      G.phase = 'final_intro'; pub({ fin: G.fin, hp: G.hp });
+      el('owner', '<span style="color:' + TC[G.fin][0] + '">' + TNAME[G.fin] + '</span> נגד הבוס', 'top:206px;right:250px');
+      el('note', 'הקבוצה מנחשת יחד, הבוס מנחש לבד.<br>מי שצודק כשהשני טועה מרביץ · שתי מכות וזה נגמר.', 'top:244px;left:40px;right:250px;font-size:14px;color:#1B1B3A;text-shadow:none');
+    },
+    draw: function (t) {
+      bg('bg_room'); drawBoss(); drawActors(this.actors, t); duelHud(null);
+      var age = t - t0;
+      sprC('c_pop_final', 270, 92);
+      if (age > 600) sprC('c_pop_title_r3', 270, 146);
+    },
+    next: function () { go('fvote'); }
+  };
+  S.fvote = Object.assign({}, timerMix, {
+    enter: function () {
+      var pool = finalPool();
+      if (!pool.length) { go('end', G.hp.team > G.hp.boss ? 'team' : 'boss'); return; }
+      playMusic('boss');
+      var q = G.q = pool[0]; markUsed(q); G.votes = {}; G.boss = null; G.qid = G.sid + '-' + q.id;
+      this.end = now() + CFG.finalSecs * 1000; this.lastTick = 99; this.paused = 0; this.done = false;
+      this.actors = finalActors();
+      G.phase = 'fvote';
+      var faces = presentIds().filter(function (p) { return G.teams[p] !== G.fin; });
+      pub({ qid: G.qid, n: 1, text: q.text, secs: CFG.finalSecs, ends: Date.now() + CFG.finalSecs * 1000, faces: faces, fin: G.fin, hp: G.hp,
+        own: [SFHASH(G.qid + '|' + q.owner)] });
+      listenVotes(G.qid);
+      if (bossSub) bossSub.close();
+      bossSub = db.listen('boss/' + G.qid, function (v) { G.boss = v; });
+      if (DEMO) demoVotes(q, CFG.finalSecs, true);
+      bubble(q.text, 'pop', 'final');
+    },
+    draw: function (t) {
+      bg('bg_room'); drawBoss(); drawActors(this.actors, t);
+      var ms = members(G.fin).filter(function (p) { return !isHost(p); }), voted = ms.filter(function (p) { return toArr(G.votes[p]).length; }).length;
+      var cx = this.actors.reduce(function (s, a) { return s + a.x; }, 0) / Math.max(1, this.actors.length);
+      plate(G.fin, cx, PLATEY, voted, ms.length);
+      plate('red', W - 262, 36, G.boss ? 1 : 0, 1);
+      var left = timerTick(this);
+      duelHud(left);
+      if (!this.paused && left <= 0) this.finish('freveal');
+    },
+    next: function () { this.finish('freveal'); }
+  });
+  S.freveal = {
+    enter: function () {
+      stopListen();
+      var q = G.q, o = q.owner, self = this;
+      var tAns = teamAnswer(G.fin, G.votes, 1)[0] || null, bAns = toArr(G.boss)[0] || null;
+      var tr = tAns === o, br = bAns === o;
+      this.out = tr && !br ? 'team' : br && !tr ? 'boss' : tr && br ? 'both' : 'none';
+      this.actors = finalActors(); this.fx = []; this.call = null; this.bossT = 0; this.ko = 0; this.owner = null; this.bossHit = 0;
+      G.phase = 'freveal'; pub({ qid: G.qid, n: 1, text: q.text, fin: G.fin, hp: G.hp });
+      var bottom = bubble(q.text, 'pop', 'final');
+      this.headY = bottom + 40; this.capY = bottom + 40 + 92;
+      SFX.buzz(); this.call = { name: 'c_pop_time', t: now(), dur: 850 }; duck(true);
+      at(950, function () {
+        el('owner', 'הסוד של <span style="color:' + TC[G.teams[o]][0] + '">' + esc(nm(o)) + '</span>!', 'top:' + (bottom + 6) + 'px;left:96px;right:200px');
+        self.owner = o; SFX.whoosh();
+        var lines = [];
+        lines.push((tr ? '✓ ' : '✗ ') + TNAME[G.fin] + ': ' + (tAns ? esc(nm(tAns)) : 'אין תשובה'));
+        lines.push((br ? '✓ ' : '✗ ') + 'הבוס: ' + (bAns ? esc(nm(bAns)) : 'אין תשובה'));
+        el('answers', lines.join('<br>'), 'top:' + (self.capY + 54) + 'px');
+      });
+      at(2400, function () {
+        if (self.out === 'team') {
+          self.actors.forEach(function (a, k) { a.pose = 'jump'; moveTo(a, BOSSX + 10 + (k % 2) * 30, 330 + (k % 3) * 30, 360, k * 50, 44); });
+          at(now() - t0 + 430, function () {
+            SFX.hit(); shake = now(); self.fx.push({ x: BOSSX + 70, y: 260, t: now() }); G.hp.boss--; self.bossHit = now();
+            self.actors.forEach(function (a) { a.pose = 'punch'; });
+            self.call = { name: 'c_pop_hit', t: now(), dur: 1400 };
+          });
+        } else if (self.out === 'boss') {
+          self.bossT = now();
+          at(now() - t0 + 320, function () {
+            SFX.hit(); shake = now(); self.fx.push({ x: 300, y: 320, t: now() }); G.hp.team--;
+            self.actors.forEach(function (a) { a.lying = true; a.dizzy = true; });
+            self.call = { name: 'c_pop_hit', t: now(), dur: 1400 };
+          });
+        } else {
+          SFX.hit(); self.fx.push({ x: 440, y: 300, t: now() }); self.call = { name: 'c_pop_block', t: now(), dur: 1600 };
+        }
+      });
+      at(3900, function () {
+        if (self.out === 'team') self.actors.forEach(function (a) { a.pose = 'guard'; moveTo(a, a.hx, a.hy, 360, 0, 26); });
+        if (G.hp.boss <= 0 || G.hp.team <= 0) {
+          SFX.ko(); shake = now(); self.ko = now(); self.call = { name: 'c_pop_ko', t: now(), dur: 1e9 };
+          if (G.hp.team <= 0) self.actors.forEach(function (a) { a.lying = true; a.dizzy = true; });
+        }
+        save();
+        pub({ qid: G.qid, n: 1, text: q.text, fin: G.fin, hp: G.hp, done: true, res: { owner: o, team: tAns, boss: bAns, out: self.out, ko: !!self.ko } });
+      });
+    },
+    draw: function (t) {
+      var self = this;
+      bg('bg_room');
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      var bx = 0; if (this.bossT) { var a = t - this.bossT; bx = a < 300 ? -a / 300 * 150 : a < 800 ? -150 + (a - 300) / 500 * 150 : 0; }
+      if (this.bossHit && t - this.bossHit < 160) bx += Math.floor((t - this.bossHit) / 40) % 2 ? 5 : -5;
+      drawBoss(bx, this.ko && G.hp.boss <= 0);
+      if (this.ko && G.hp.boss <= 0) dizzy(BOSSX + 120, BOSSFOOT - 190, t);
+      drawActors(this.actors, t);
+      this.fx.forEach(function (f) { var ag = t - f.t; if (ag < 500) burst(f.x, f.y, 32 + ag / 25, ['#000000', '#FF2E4D', '#FFE14A', '#FFFFFF'], 10, ag / 200); });
+      ctx.restore();
+      if (this.owner && P[this.owner] && P[this.owner].head) { var hd = P[this.owner].head; ctx.drawImage(hd, Math.round(300 - hd.width / 2), Math.round(this.headY)); }
+      duelHud(null);
+      if (this.call) { var c = this.call, ag2 = t - c.t; if (ag2 < c.dur) sprC(c.name, 300, this.capY - (ag2 < 120 ? (120 - ag2) / 4 : 0)); }
+    },
+    next: function () {
+      if (events.length) return;
+      if (G.hp.boss <= 0) go('end', 'team');
+      else if (G.hp.team <= 0) go('end', 'boss');
+      else go('fvote');
+    }
+  };
+
+  /* ---------- the end ---------- */
+  S.end = {
+    enter: function (who) {
+      this.who = who; G.phase = 'end'; save(); pub({ winner: who, fin: G.fin });
+      this.actors = finalActors();
+      this.actors.forEach(function (a) { if (who === 'team') a.pose = 'cheer'; else { a.lying = true; a.dizzy = true; } });
+      playMusic('title'); if (who === 'team') SFX.win(); else SFX.lose();
+      this.conf = [];
+      for (var i = 0; i < 140; i++) this.conf.push({ x: Math.random() * W, y: -Math.random() * H, v: 40 + Math.random() * 80, c: ['#FF2E4D', '#29ADFF', '#1FD15A', '#FFD23F', '#FF77A8', '#FFF4E0'][i % 6], w: Math.random() * 6 });
+      var names = members(G.fin).map(function (p) { return esc(nm(p)); }).join(' · ');
+      if (who === 'team') el('owner', '<span style="color:' + TC[G.fin][0] + '">' + TNAME[G.fin] + '</span> ניצחו את הבוס!<div style="font:700 14px Rubik;margin-top:8px">' + names + '</div>', 'top:142px');
+      else el('owner', 'הבוס נשאר אלוף', 'top:142px');
+      this.last = now();
+    },
+    draw: function (t) {
+      bg('bg_room');
+      if (this.who === 'boss') drawBoss(-150); else drawBoss(0, true);
+      drawActors(this.actors, t);
+      sprC(this.who === 'team' ? 'c_pop_champ' : 'c_pop_bosswins', W / 2, 78);
+      if (t - t0 > 2200) sprC('c_pop_bday', W / 2, 200);
+      var dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t;
+      this.conf.forEach(function (c) { c.y += c.v * dt; c.x += Math.sin(t / 300 + c.w) * 0.6; if (c.y > H) c.y = -10; ctx.fillStyle = c.c; ctx.fillRect(Math.round(c.x), Math.round(c.y), 6, 4); });
+    },
+    next: function () {}
+  };
+
+
+  /* ============================================================ PARTY ARCADE
+     The lobby with the buses, the ride, the game menu, the scoreboard and four more games.
+     SECRET FIGHTER above is one of the five cabinets. */
+  var AR = { ps: {}, hist: {}, played: {}, games: 0, last: null, drinkN: {}, usedSrc: {}, seats: {}, game: null, n: 0 };
+  var HOST = DEMO ? 'demo0' : (CFG.host || null);
+  var AUTO = Q.has('auto');
+  var ASECS = Q.get('secs') ? +Q.get('secs') : 0;
+  function secs(d) { return ASECS ? Math.min(d, Math.max(4, ASECS)) : d; }
+  function isHost(p) { return !!HOST && p === HOST; }
+  var GAMES = {
+    sf: { he: 'לוחמי הסודות', cab: 'cab_sf', teams: true },
+    sumo: { he: 'סומו ראשים', cab: 'cab_sumo', teams: true, mus: 'sumo' },
+    whack: { he: 'הכה את הפרצוף', cab: 'cab_whack', teams: true, mus: 'whack' },
+    half: { he: 'חצי חצי', cab: 'cab_half', mus: 'half' },
+    drink: { he: 'הכי סביר', cab: 'cab_drink', mus: 'drink' }
+  };
+  var GK = ['sf', 'sumo', 'whack', 'half', 'drink'];
+  var CITY = { bezalel: 'ירושלים', home: 'המרכז' };
+  function sfOff() { return !hasContent() || (AR.played.sf || 0) >= 1; }
+  function addPts(ids, v) { ids.forEach(function (p) { AR.ps[p] = (AR.ps[p] || 0) + v; }); }
+  function srcOf(q) { return q.src ? toArr(q.src) : [q.id]; }
+  function fresh(q) { return !G.used[q.id] && srcOf(q).every(function (s) { return !AR.usedSrc[s]; }); }
+  function markUsed(q) { G.used[q.id] = 1; srcOf(q).forEach(function (s) { AR.usedSrc[s] = 1; }); }
+
+  /* ----- music with fallbacks, file sounds ----- */
+  function playM(n) { var e = document.getElementById('m_' + n); playMusic(e && !e._bad ? n : 'title'); }
+  function sfile(id, vol) {
+    var e = document.getElementById(id); if (!e || e._bad || e.readyState === 0 && e.networkState === 3) return false; if (muted) return true;
+    try { e.currentTime = 0; e.volume = vol == null ? 0.8 : vol; var p = e.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {}
+    return true;
+  }
+  function sstop(id) { var e = document.getElementById(id); if (e) try { e.pause(); } catch (x) {} }
+  Object.assign(SFX, {
+    jump: function () { if (!sfile('s_jump', 0.45)) tone(330, 0.12, 'square', 0.1, 880); },
+    horn: function () { if (!sfile('s_horn', 0.8)) { tone(392, 0.35, 'sawtooth', 0.16); tone(494, 0.35, 'sawtooth', 0.12); } },
+    engine: function () { sfile('s_engine', 0.7); },
+    clink: function () { if (!sfile('s_clink', 0.6)) { tone(2093, 0.09, 'triangle', 0.12); tone(2637, 0.12, 'triangle', 0.09, 0, 0.04); } },
+    splash: function () { if (!sfile('s_splash', 0.7)) { noise(0.55, 0.45, 1800); tone(240, 0.3, 'sine', 0.15, 90); } },
+    bonk: function () { if (!sfile('s_bonk', 0.7)) { tone(180, 0.09, 'square', 0.25, 70); noise(0.08, 0.4, 2500); } },
+    cheer: function () { if (!sfile('s_cheer', 0.6)) SFX.win(); },
+    drumroll: function () { if (!sfile('s_drumroll', 0.6)) for (var i = 0; i < 14; i++) noise(0.05, 0.25, 900, i * 0.07); },
+    gulp: function () { if (!sfile('s_gulp', 0.8)) tone(300, 0.15, 'sine', 0.2, 120); },
+    boing: function () { tone(220, 0.12, 'square', 0.12, 660); tone(660, 0.18, 'square', 0.1, 330, 0.12); },
+    blip: function () { tone(1320, 0.05, 'square', 0.08); }
+  });
+  function wireAudio() {
+    var list = document.querySelectorAll ? document.querySelectorAll('audio') : [];
+    Array.prototype.forEach.call(list, function (a) {
+      var srcs = a.querySelectorAll ? a.querySelectorAll('source') : [];
+      var bad = function () { a._bad = true; if (music.cur === a) { music.cur = null; playMusic('title'); } };
+      if (srcs.length) srcs[srcs.length - 1].addEventListener('error', bad);
+      a.addEventListener('error', function () { if (!srcs.length) bad(); });
+    });
+  }
+
+  /* ----- drawing helpers ----- */
+  function headImg(p, big) { var pl = P[p]; return (pl && (big ? pl.head || pl.small : pl.small || pl.head)) || placeholderHead(); }
+  function head(p, cx, bottom, h, o) {
+    o = o || {}; var im = o.img || headImg(p, h > 56), w = im.width * h / im.height;
+    ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
+    ctx.drawImage(im, Math.round(cx - w / 2), Math.round(bottom - h), Math.round(w), Math.round(h));
+    if (isHost(p) && A.crown && !o.nocrown) {
+      var cw = Math.max(12, Math.round(w * 0.6)), ch = Math.round(cw * 12 / 18);
+      ctx.drawImage(A.crown, Math.round(cx - cw / 2), Math.round(bottom - h - ch * 0.6), cw, ch);
+    }
+    ctx.restore(); return w;
+  }
+  function title(html, top, extra) { return el('atitle', html, 'top:' + top + 'px;' + (extra || '')); }
+  function sub(html, top, extra) { return el('asub', html, 'top:' + top + 'px;' + (extra || '')); }
+  function tile(name, y, off) { var m = MF[name]; if (!m) return; var w = m.w * K, x = -(((off % w) + w) % w); spr(name, x, y); spr(name, x + w, y); }
+  function scaledMini(pid, team, pose, cx, foot, s, flip) {
+    var c = mini(pid, team, pose); if (!c) return;
+    ctx.save(); ctx.translate(Math.round(cx), Math.round(foot - 110 * s));
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(c, -30 * s, 0, 80 * s, 116 * s); ctx.restore();
+  }
+  function demoLoop(scene, ms, fn) { var id = setInterval(function () { if (curName !== scene) { clearInterval(id); return; } fn(); }, ms); }
+  var timed = {
+    timed: true,
+    startT: function (s) { this.end = now() + s * 1000; this.lastTick = 99; this.paused = 0; this.done = false; },
+    left: timerMix.left, pause: timerMix.pause,
+    finish: function () { if (this.done) return; this.done = true; this.over(); },
+    next: function () { this.finish(); }
+  };
+  function timerNum(left) { num(String(Math.max(0, Math.ceil(left))).padStart(2, '0'), 'd14y', W - 44, 10, 'center'); }
+  function endGame(k, text) {
+    stopListen(); AR.played[k] = (AR.played[k] || 0) + 1; AR.games++; AR.last = text; AR.game = null; G.shown = null; save(); go('board');
+  }
+  var START = {};
+
+  /* ----- teams for every game: repeat teammates as little as possible ----- */
+  function pk(a, b) { return a < b ? a + '~' + b : b + '~' + a; }
+  function teamCost(T) {
+    var by = {}, c = 0;
+    Object.keys(T).forEach(function (p) { (by[T[p]] = by[T[p]] || []).push(p); });
+    Object.keys(by).forEach(function (k) {
+      var m = by[k];
+      for (var i = 0; i < m.length; i++) for (var j = i + 1; j < m.length; j++) { var h = AR.hist[pk(m[i], m[j])] || 0; c += h * h; }
+    });
+    return c;
+  }
+  function drawTeams() {
+    var best = null, bestC = 1e9;
+    for (var i = 0; i < 40; i++) {
+      G.score = {}; drawTeams1();
+      var c = teamCost(G.teams);
+      if (c < bestC) { bestC = c; best = { teams: Object.assign({}, G.teams), tk: G.tk.slice() }; }
+      if (!c) break;
+    }
+    G.teams = best.teams; G.tk = best.tk; G.score = {}; G.tk.forEach(function (k) { G.score[k] = 0; });
+    var by = {};
+    Object.keys(G.teams).forEach(function (p) { (by[G.teams[p]] = by[G.teams[p]] || []).push(p); });
+    Object.keys(by).forEach(function (k) { var m = by[k]; for (var a = 0; a < m.length; a++) for (var b = a + 1; b < m.length; b++) AR.hist[pk(m[a], m[b])] = (AR.hist[pk(m[a], m[b])] || 0) + 1; });
+    cache = {};
+  }
+
+  /* ---------- title screen ---------- */
+  S.boot = {
+    enter: function () {
+      this.saved = loadSave();
+      el('note', 'לחצו <b>רווח</b> כדי להתחיל · <b>F</b> מסך מלא · <b>H</b> עזרה', 'top:300px;font-size:16px');
+      if (this.saved) el('note', 'יש ערב שנעצר באמצע · <b>R</b> כדי להמשיך ממנו', 'top:330px;font-size:14px');
+      if (DEMO) el('note', 'מצב הדגמה: שחקנים מדומים, בלי טלפונים', 'top:358px;color:#FF8A9F');
+      else {
+        if (sfOff()) el('note', 'קובץ הסודות עוד לא בתיקייה, אז לוחמי הסודות כבוי. כל השאר עובד.', 'top:358px;font-size:12px;color:#FF8A9F');
+        el('note', '<b>D</b> · הדגמה עם שחקנים מדומים', 'top:382px;font-size:12px');
+      }
+    },
+    draw: function (t) { bg('bg_room', 0.45); sprC('arcade_logo', W / 2, 46 + (Math.floor(t / 500) % 2) * 2, { s: 4 }); sprC('arcade_tag', W / 2, 228, { s: 2 }); },
+    next: function () { ac(); playM('lobby'); go('lobby'); },
+    resume: function () {
+      if (!this.saved) return; ac(); restore(this.saved);
+      if (AR.game === 'sf' && G.tk.length && hasContent()) { playMusic(G.round === 3 ? 'boss' : 'title'); go('scores'); }
+      else { AR.game = null; playM('lobby'); go('board'); }
+    }
+  };
+
+  /* ---------- lobby: scan, check in, and jump on a bus ---------- */
+  var aseen = {};
+  function seatOf(p) {
+    var s = AR.seats[p]; if (s) return s;
+    var g = P[p] && P[p].group === 'bezalel' ? 'jlm' : 'tlv', n = 0;
+    Object.keys(AR.seats).forEach(function (k) { if (AR.seats[k].g === g) n++; });
+    return (AR.seats[p] = { g: g, i: n });
+  }
+  function busLayout(n, y0) {
+    var k = Math.max(1, Math.ceil(n / 12)), out = [], x0r = 212, x1r = 764;
+    if (k === 1) { out.push({ x: Math.round((x0r + x1r) / 2 - 176), y: y0 + 18, s: 2 }); return out; }
+    var per = Math.min(3, k), w = 176, gap = 6, tot = per * w + (per - 1) * gap, x0 = Math.round((x0r + x1r - tot) / 2);
+    for (var i = 0; i < k; i++) out.push({ x: x0 + (i % per) * (w + gap), y: y0 + 14 + Math.floor(i / per) * 72, s: 1 });
+    return out;
+  }
+  function seatPos(name, bus, si) {
+    var win = MF[name].wins[Math.floor(si / 2) % 6], slot = si % 2, s = bus.s;
+    return { x: bus.x + (win[0] + win[2] * (slot ? 0.74 : 0.26)) * s, y: bus.y + (win[1] + win[3]) * s, h: win[3] * s * 0.55 };
+  }
+  function busGroups() {
+    var ids = presentIds().filter(function (p) { return !isHost(p); }).sort(function (a, b) { return (present[a] || 0) - (present[b] || 0); });
+    var g = { jlm: [], tlv: [] };
+    ids.forEach(function (p) { var s = seatOf(p); g[s.g].push(p); });
+    g.jlm.sort(function (a, b) { return AR.seats[a].i - AR.seats[b].i; }); g.tlv.sort(function (a, b) { return AR.seats[a].i - AR.seats[b].i; });
+    return g;
+  }
+  function drawBuses(g, lay, t, fly, dx) {
+    dx = dx || 0;
+    [['jlm', 'bus_jlm'], ['tlv', 'bus_tlv']].forEach(function (pair) {
+      var key = pair[0], name = pair[1], ids = g[key], buses = lay[key];
+      buses.forEach(function (bus, bi) {
+        var b = { x: bus.x + dx, y: bus.y, s: bus.s };
+        spr(name, b.x, b.y, { s: b.s });
+        ids.slice(bi * 12, bi * 12 + 12).forEach(function (p, si) {
+          var sp = seatPos(name, b, si), age = fly && aseen[p] ? t - aseen[p] : 9999;
+          if (age < 700) {
+            var k = age / 700, sx = 110, sy = 300;
+            head(p, sx + (sp.x - sx) * k, sy + (sp.y - sy) * k - Math.sin(Math.PI * k) * 90, 22 + (sp.h - 22) * k);
+          } else head(p, sp.x, sp.y, sp.h);
+        });
+        var hostBus = HOST && isPresent(HOST) && bi === 0 && key === (P[HOST] && P[HOST].group === 'bezalel' ? 'jlm' : 'tlv');
+        if (hostBus) { var d = MF[name].drv; head(HOST, b.x + (d[0] + d[2] / 2) * b.s, b.y + (d[1] + d[3]) * b.s, d[3] * b.s * 0.6, { nocrown: b.s < 2 }); }
+      });
+    });
+  }
+  S.lobby = {
+    hold: 9000,
+    enter: function () {
+      if (!G.sid) G.sid = Date.now().toString(36);
+      AR.game = null; G.phase = 'lobby'; pub();
+      el('note', 'סרקו כדי להצטרף', 'top:292px;left:0;right:auto;width:196px;font-size:15px;color:#FFF4E0');
+      el('note', 'asaft.video/party', 'top:314px;left:0;right:auto;width:196px;font-size:12px');
+      el('note', 'ובמסיבה לוחצים <b>אני כאן</b>', 'top:334px;left:0;right:auto;width:196px;font-size:12px');
+      this.count = el('note', '', 'top:12px;left:212px;right:0;font-size:16px;color:#FFE14A');
+      this.lj = el('lbl', 'האוטובוס מירושלים', 'top:96px;left:212px;width:552px');
+      this.lt = el('lbl', 'האוטובוס מהמרכז', 'top:262px;left:212px;width:552px');
+    },
+    draw: function (t) {
+      bg('bg_room', 0.5);
+      spr('arcade_logo', 16, 10, { s: 2 });
+      if (A.qr) { ctx.fillStyle = '#000'; ctx.fillRect(36, 160, 124, 124); ctx.fillStyle = '#FFF4E0'; ctx.fillRect(40, 164, 116, 116); spr('qr', 44, 168, { s: 4 }); }
+      var g = busGroups(), all = g.jlm.concat(g.tlv);
+      all.forEach(function (p) { if (!aseen[p]) { aseen[p] = t; SFX.jump(); toast(nm(p) + ' עלה/תה לאוטובוס!'); } });
+      if (HOST && isPresent(HOST) && !aseen[HOST]) { aseen[HOST] = t; SFX.horn(); toast('אסף בהגה!'); }
+      var lay = { jlm: busLayout(g.jlm.length, 96), tlv: busLayout(g.tlv.length, 262) };
+      drawBuses(g, lay, t, true);
+      var n = all.length + (HOST && isPresent(HOST) ? 1 : 0);
+      this.count.textContent = n ? n + ' כבר על האוטובוסים' : 'מחכים לנוסעים…';
+    },
+    next: function () {
+      if (presentIds().length < 2) { toast('צריך לפחות שני שחקנים'); return; }
+      go('ride');
+    }
+  };
+
+  /* ---------- the ride to the party ---------- */
+  S.ride = {
+    enter: function () {
+      G.phase = 'ride'; pub(); SFX.horn(); at(600, function () { SFX.engine(); });
+      this.g = busGroups();
+      title('יוצאים למסיבה!', 18);
+      at(7000, function () { go('arrive'); });
+    },
+    draw: function (t) {
+      var e = (t - t0) / 1000, sp = Math.min(1, e / 1.5);
+      var off = e * sp;
+      spr('ride_sky', 0, 0);
+      tile('ride_hills', 130, off * 40);
+      tile('ride_city', 176, off * 110);
+      ctx.fillStyle = '#26243A'; ctx.fillRect(0, 352, W, 80);
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 352, W, 4);
+      ctx.fillStyle = '#FFE14A';
+      var d = (off * 520) % 96; for (var x = -d; x < W; x += 96) ctx.fillRect(Math.round(x), 394, 48, 6);
+      var bob = Math.floor(t / 110) % 2 * 2;
+      var g = this.g, lay = { jlm: [{ x: 20, y: 228 + bob, s: 2 }], tlv: [{ x: 396, y: 228 + (bob ? 0 : 2), s: 2 }] };
+      drawBuses(g, lay, t, false, Math.sin(e * 1.3) * 10);
+    },
+    next: function () { go('arrive'); }
+  };
+
+  /* ---------- arriving at the birthday room ---------- */
+  S.arrive = {
+    enter: function () {
+      sstop('s_engine'); G.phase = 'arrive'; pub(); playM('lobby');
+      var self = this, ids = presentIds();
+      this.spots = {}; this.out = {};
+      ids.forEach(function (p, i) {
+        var row = Math.floor(i / 14), col = i % 14;
+        self.spots[p] = { x: 64 + col * 48 + (row % 2) * 22, y: 300 + row * 50 };
+        at(1500 + i * 90, function () { self.out[p] = now(); if (i % 3 === 0) SFX.jump(); });
+      });
+      at(1600 + ids.length * 90 + 500, function () { title('הגענו למסיבה!', 40); SFX.win(); });
+      at(1600 + ids.length * 90 + 3200, function () { go('menu'); });
+    },
+    draw: function (t) {
+      bg('bg_room');
+      var e = t - t0, k = clamp(e / 1300, 0, 1), bx = -380 + (1 - Math.pow(1 - k, 3)) * 420;
+      spr('bus_jlm', bx, 60, { s: 2 });
+      var self = this;
+      Object.keys(this.spots).forEach(function (p) {
+        var s = self.spots[p], o = self.out[p]; if (!o) return;
+        var a = clamp((t - o) / 600, 0, 1), sx = bx + 330, sy = 170;
+        var x = sx + (s.x - sx) * a, y = sy + (s.y - sy) * a - Math.sin(Math.PI * a) * 70;
+        drawMini(p, 'white', 'guard', x, y - (a >= 1 ? Math.floor(t / 330 + s.x) % 2 * 2 : 0));
+      });
+    },
+    next: function () { events = []; go('menu'); }
+  };
+
+  /* ---------- the menu: five cabinets, the phones vote ---------- */
+  function cabX(i) { return 24 + i * 148; }
+  S.menu = Object.assign({}, timed, {
+    enter: function () {
+      AR.n++; this.mqid = G.sid + '-m' + AR.n; G.votes = {}; this.pickT = 0; this.win = null; this.hl = null; this.chosen = false;
+      var s = secs(14);
+      this.list = GK.map(function (k) { return { k: k, off: k === 'sf' && sfOff() }; });
+      this.startT(s); AR.game = null; G.phase = 'menu';
+      pub({ mqid: this.mqid, games: this.list.map(function (g) { return { k: g.k, he: GAMES[g.k].he, off: g.off, n: AR.played[g.k] || 0 }; }), secs: s, ends: Date.now() + s * 1000 });
+      listenVotes(this.mqid); playM('lobby');
+      title('מה משחקים עכשיו?', 12);
+      sub('מצביעים בטלפון · הכי הרבה קולות מנצח', 50);
+      this.list.forEach(function (g, i) {
+        el('lbl', GAMES[g.k].he + (AR.played[g.k] ? '<br><span style="font-size:10px;color:#C9BFE8">שיחקנו ×' + AR.played[g.k] + '</span>' : ''), 'top:358px;left:' + cabX(i) + 'px;width:128px');
+        if (g.off) el('lbl', hasContent() ? 'הסודות כבר נחשפו' : 'אין סודות', 'top:230px;left:' + cabX(i) + 'px;width:128px;color:#FF8A9F');
+      });
+      if (DEMO) demoMenu(this.mqid);
+    },
+    tally: function () {
+      var c = {}, v = G.votes || {};
+      Object.keys(v).forEach(function (p) { var k = v[p]; if (isPresent(p) && GAMES[k] && !(k === 'sf' && sfOff())) c[k] = (c[k] || 0) + 1; });
+      return c;
+    },
+    over: function () {
+      stopListen();
+      var self = this, c = this.tally(), keys = this.list.filter(function (g) { return !g.off; }).map(function (g) { return g.k; }), max = 0;
+      keys.forEach(function (k) { max = Math.max(max, c[k] || 0); });
+      var top = keys.filter(function (k) { return (c[k] || 0) === max; }), win;
+      if (!max) {
+        var least = Math.min.apply(null, keys.map(function (k) { return AR.played[k] || 0; }));
+        top = keys.filter(function (k) { return (AR.played[k] || 0) === least; });
+      }
+      var hv = HOST && G.votes ? G.votes[HOST] : null;
+      win = top.length === 1 ? top[0] : top.indexOf(hv) >= 0 ? hv : top[Math.floor(Math.random() * top.length)];
+      this.win = win; this.pickT = now(); this.counts = c;
+      G.phase = 'menu_pick'; pub({ pick: win, he: GAMES[win].he, tie: top.length > 1 });
+      var len = top.length, wi = top.indexOf(win), steps = len > 1 ? 8 + (((wi - 8) % len) + len) % len + 1 : 1, T = 0;
+      for (var i = 0; i < steps; i++) { (function (i) { T += len > 1 ? 70 + i * 22 : 200; at(now() - t0 + T, function () { self.hl = top[i % len]; SFX.blip(); }); })(i); }
+      at(now() - t0 + T + 350, function () { self.hl = win; self.chosen = true; SFX.win(); title(GAMES[win].he + '!', 74, 'font-size:34px;color:#FF77A8'); });
+      at(now() - t0 + T + 2400, function () { startGame(win); });
+    },
+    draw: function (t) {
+      bg('bg_room', 0.42);
+      var self = this, c = this.pickT ? this.counts : this.tally(), ids = presentIds();
+      this.list.forEach(function (g, i) {
+        var x = cabX(i), y = 136, on = self.hl === g.k;
+        if (on) { ctx.fillStyle = self.chosen && Math.floor(t / 120) % 2 ? '#FF77A8' : '#FFE14A'; ctx.fillRect(x - 6, y - 6, 140, 228); }
+        spr(GAMES[g.k].cab, x, y, { s: 2, a: g.off ? 0.3 : 1 });
+        var sc = MF[GAMES[g.k].cab].scr, sx = x + sc[0] * 2, sy = y + sc[1] * 2, sw = sc[2] * 2, sh = sc[3] * 2;
+        if (!g.off && ids.length) {
+          ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+          var p = ids[(i * 3 + Math.floor(t / 2500)) % ids.length], ph = t / 700 + i;
+          head(p, sx + sw / 2 + Math.sin(ph) * (sw / 2 - 14), sy + sh - 4 - Math.abs(Math.sin(ph * 1.7)) * 20, 30, { nocrown: true });
+          ctx.fillStyle = 'rgba(0,0,0,0.18)'; for (var yy = sy; yy < sy + sh; yy += 3) ctx.fillRect(sx, yy, sw, 1);
+          ctx.restore();
+        }
+        var n = c[g.k] || 0;
+        if (n) num(String(n), 'd14y', x + 64, 102, 'center');
+        var vs = Object.keys(G.votes || {}).filter(function (p) { return G.votes[p] === g.k && isPresent(p); }).slice(0, 12);
+        vs.forEach(function (p, j) { head(p, x + 14 + (j % 6) * 20, 404 + Math.floor(j / 6) * 22, 18, { nocrown: true }); });
+      });
+      if (!this.pickT) { var left = timerTick(this); timerNum(left); if (!this.paused && left <= 0) this.finish(); }
+    },
+    next: function () {
+      if (!this.pickT) { this.finish(); return; }
+      if (this.chosen) { events = []; startGame(this.win); }
+    }
+  });
+  function startGame(k) {
+    AR.game = k; G.score = {}; G.shown = null; save();
+    if (GAMES[k].teams) go('ateams', k); else START[k]();
+  }
+
+  /* ---------- the team draw before a team game ---------- */
+  S.ateams = {
+    enter: function (k) {
+      this.k = k; drawTeams(); save();
+      G.phase = 'teams'; pub({ gname: GAMES[k].he });
+      var self = this, T = G.tk.length, colW = W / T, order = [];
+      this.shown = {}; this.pos = {};
+      title(GAMES[k].he + ': הקבוצות', 10, 'font-size:24px');
+      G.tk.forEach(function (tk, i) {
+        var cx = colW * i + colW / 2, ms = members(tk);
+        ms.forEach(function (p, j) {
+          order.push(p);
+          var cols = ms.length > 6 ? 3 : 2, sp = cols === 3 ? 50 : 56;
+          self.pos[p] = { x: cx - sp * (cols - 1) / 2 + (j % cols) * sp, y: 178 + Math.floor(j / cols) * 84, t: tk };
+        });
+      });
+      order.forEach(function (p, i) {
+        at(500 + i * 160, function () { self.shown[p] = now(); SFX.coin(); var ps = self.pos[p]; el('tag', esc(nm(p)), 'left:' + (ps.x - 40) + 'px;top:' + (ps.y + 1) + 'px'); });
+      });
+      at(700 + order.length * 160, function () { SFX.win(); });
+    },
+    draw: function (t) {
+      bg('bg_room', 0.55);
+      var self = this, colW = W / G.tk.length;
+      G.tk.forEach(function (tk, i) { sprC('tnbig_' + tk, colW * i + colW / 2, 60); });
+      Object.keys(this.pos).forEach(function (p) {
+        if (!self.shown[p]) return;
+        var ps = self.pos[p], age = t - self.shown[p], drop = age < 250 ? (1 - age / 250) * 50 : 0;
+        drawMini(p, ps.t, 'cheer', ps.x, ps.y - drop);
+      });
+    },
+    next: function () { if (events.length) { events.forEach(function (e) { e.fn(); }); events = []; return; } START[this.k](); }
+  };
+
+  /* ---------- the scoreboard between games ---------- */
+  function rankAll() {
+    var ids = presentIds();
+    Object.keys(AR.ps).forEach(function (p) { if (P[p] && ids.indexOf(p) < 0) ids.push(p); });
+    return ids.sort(function (a, b) { return (AR.ps[b] || 0) - (AR.ps[a] || 0) || nm(a).localeCompare(nm(b), 'he'); });
+  }
+  S.board = {
+    hold: 6000,
+    enter: function () {
+      G.phase = 'board'; AR.game = null; G.shown = null; save(); playM('lobby');
+      var r = this.rank = rankAll();
+      pub({ rank: r.slice(0, 60), last: AR.last });
+      if (AR.last) sub(esc(AR.last), 64, 'font-size:15px;color:#FFE14A');
+      var cols = MF.podium.cols, px = 164, py = 292;
+      [0, 1, 2].forEach(function (i) {
+        var p = r[i]; if (!p) return;
+        var c = cols[i], cx = px + c[0] * 2 + c[2], top = py + c[1] * 2;
+        el('tag', esc(nm(p)) + '<br><span style="color:#FFE14A">' + (AR.ps[p] || 0) + '</span>', 'left:' + (cx - 40) + 'px;top:' + (top - 146) + 'px;font-size:13px;line-height:1.2');
+      });
+      r.slice(3, 15).forEach(function (p, j) {
+        var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : 616;
+        el('brow', (j + 4) + '. ' + esc(nm(p)) + ' · <b>' + (AR.ps[p] || 0) + '</b>', 'top:' + (y + 6) + 'px;left:' + (x + 34) + 'px');
+      });
+      el('note', 'רווח · חוזרים לארקייד', 'top:410px;font-size:12px');
+      SFX.win();
+    },
+    draw: function (t) {
+      bg('bg_room', 0.45); sprC('c_pop_scores', W / 2, 8);
+      var r = this.rank, cols = MF.podium.cols, px = 164, py = 292;
+      spr('podium', px, py, { s: 2 });
+      [0, 1, 2].forEach(function (i) {
+        var p = r[i]; if (!p) return;
+        var c = cols[i], cx = px + c[0] * 2 + c[2], top = py + c[1] * 2;
+        drawMini(p, 'white', 'guard', cx, top - (Math.floor(t / 380 + i) % 2) * 2);
+      });
+      r.slice(3, 15).forEach(function (p, j) { var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : 616; head(p, x + 16, y + 30, 28); });
+    },
+    next: function () { go('menu'); }
+  };
+
+  /* ================================================== SECRET FIGHTER inside the arcade */
+  START.sf = function () {
+    G.round = 1; G.qi = 0; G.rq = []; G.fin = null; G.hp = { team: CFG.hp, boss: CFG.hp }; save();
+    go('intro', 1);
+  };
+  S.vote.timed = S.fvote.timed = true;
+  S.end.next = function () {
+    var who = this.who;
+    G.tk.forEach(function (t) { addPts(members(t), G.score[t] || 0); });
+    if (who === 'team') addPts(members(G.fin).filter(function (p) { return !isHost(p); }), 200);
+    else if (HOST) addPts([HOST], 200);
+    endGame('sf', 'לוחמי הסודות: ' + (who === 'team' ? TNAME[G.fin] + ' ניצחו את הבוס' : 'הבוס נשאר אלוף'));
+  };
+
+  /* ================================================== SUMO HEADS */
+  var SU = null, tapSub = null;
+  function sideIds(s) {
+    if (s === 'all') return presentIds().filter(function (p) { return !isHost(p); });
+    if (s === 'host') return HOST && isPresent(HOST) ? [HOST] : [];
+    return members(s);
+  }
+  function sideName(s) { return s === 'all' ? 'כולם' : s === 'host' ? 'אסף הענק' : TNAME[s]; }
+  function sideCol(s) { return s === 'all' ? '#FFF4E0' : s === 'host' ? '#FFD23F' : TC[s][0]; }
+  function sideSpan(s) { return '<span style="color:' + sideCol(s) + '">' + sideName(s) + '</span>'; }
+  START.sumo = function () {
+    var tk = shuffle(G.tk), b = [];
+    if (tk.length === 2) b.push({ a: tk[0], b: tk[1], fin: 1 });
+    else if (tk.length === 3) { b.push({ a: tk[0], b: tk[1] }); b.push({ a: '#0', b: tk[2], fin: 1 }); }
+    else { b.push({ a: tk[0], b: tk[1] }); b.push({ a: tk[2], b: tk[3] }); b.push({ a: '#0', b: '#1', fin: 1 }); }
+    if (HOST && isPresent(HOST) && presentIds().length > 2) b.push({ a: 'all', b: 'host', bonus: 1 });
+    SU = { bouts: b, i: 0, wins: [], champ: null };
+    playM('sumo'); go('sumo_vs');
+  };
+  function boutSide(s) { return s.charAt(0) === '#' ? SU.wins[+s.slice(1)] : s; }
+  function boutPub(o) { return { a: o.a, b: o.b, id: o.bid, bonus: !!o.bt.bonus, fin: !!o.bt.fin, A: sideIds(o.a), B: sideIds(o.b) }; }
+  function drawSide(s, front, foot, dir, t, st) {
+    var ids = sideIds(s);
+    if (s === 'host') {
+      if (!ids.length) return;
+      var pose = st === 'won' ? 'cheer' : 'punch';
+      if (st === 'lost') { drawMini(HOST, G.teams[HOST] || 'yellow', 'guard', front + dir * 60, foot, { lying: true, flip: dir > 0 }); dizzy(front + dir * 60, foot - 50, t); return; }
+      scaledMini(HOST, G.teams[HOST] || 'yellow', pose, front + dir * 40, foot, 2, dir > 0);
+      return;
+    }
+    var show = ids.slice(0, 10);
+    for (var i = show.length - 1; i >= 0; i--) {
+      var p = show[i], x = front + dir * (26 + i * 22), y = foot - (i % 2) * 10, tm = G.teams[p] || 'red';
+      if (st === 'lost') { drawMini(p, tm, 'guard', x + dir * 30, y, { lying: true, flip: dir > 0 }); if (i < 2) dizzy(x + dir * 30, y - 40, t); }
+      else drawMini(p, tm, st === 'won' ? 'cheer' : i === 0 ? 'punch' : 'jump', x + (st ? 0 : (Math.floor(t / 90 + i) % 2)), y, { flip: dir > 0 });
+    }
+    if (ids.length > 10) num('+' + (ids.length - 10), 'd10w', front + dir * 260, foot - 120, 'center');
+  }
+  function sumoScene(a, b, p, t, st) {
+    bg('bg_arena');
+    var cx = W / 2 + clamp(p, -1.3, 1.3) * 290, foot = 372;
+    drawSide(b, cx + 10, foot, 1, t, st && st[b]);
+    drawSide(a, cx - 10, foot, -1, t, st && st[a]);
+  }
+  S.sumo_vs = {
+    enter: function () {
+      var bt = SU.bouts[SU.i];
+      this.o = { a: boutSide(bt.a), b: boutSide(bt.b), bt: bt, bid: G.sid + '-s' + AR.n + '-' + SU.i };
+      this.n = 0; this.cd = 0;
+      G.phase = 'sumo_vs'; pub({ bout: boutPub(this.o) });
+      title(bt.bonus ? 'בונוס: כולם נגד אסף הענק!' : (bt.fin ? 'הגמר: ' : 'קרב ' + (SU.i + 1) + ': ') + (bt.bonus ? '' : sideSpan(this.o.a) + ' נגד ' + sideSpan(this.o.b)), 18);
+      sub(bt.bonus ? 'אסף לבד מול כולם. הקצב שלו נספר כמו קבוצה שלמה.' : 'לוחצים הכי מהר שאפשר על הכפתור בטלפון. מי שדוחף את השני מחוץ לזירה מנצח.', 58);
+      SFX.fight();
+    },
+    draw: function (t) {
+      sumoScene(this.o.a, this.o.b, 0, t, null);
+      if (this.n) num(String(this.n), 'd14y', W / 2, 150, 'center', 4);
+    },
+    next: function () {
+      if (this.cd) return;
+      var self = this; this.cd = now();
+      [3, 2, 1].forEach(function (n, k) { at(now() - t0 + k * 800, function () { self.n = n; SFX.tick(); }); });
+      at(now() - t0 + 2400, function () { go('sumo_go', self.o); });
+    }
+  };
+  S.sumo_go = Object.assign({}, timed, {
+    enter: function (o) {
+      var self = this, s = secs(20);
+      this.o = o; this.p = 0; this.out = 0; this.hist = {}; this.fa = 0; this.fb = 0; this.lt = now();
+      this.startT(s); G.phase = 'sumo_go';
+      pub({ bout: boutPub(o), secs: s, ends: Date.now() + s * 1000 });
+      if (tapSub) tapSub.close();
+      tapSub = db.listen('taps/' + o.bid, function (v) { self.recv(v || {}); });
+      el('lbl', sideSpan(o.a), 'top:52px;left:20px;width:200px;font-size:16px');
+      el('lbl', sideSpan(o.b), 'top:52px;left:548px;width:200px;font-size:16px');
+      SFX.fight();
+      if (DEMO) {
+        var cnt = {}, sp = {};
+        sideIds(o.a).concat(sideIds(o.b)).forEach(function (p) { cnt[p] = 0; sp[p] = isHost(p) ? 9 : 3 + Math.random() * 6; });
+        demoLoop('sumo_go', 200, function () { Object.keys(cnt).forEach(function (p) { cnt[p] += Math.round(sp[p] * 0.2 + Math.random()); }); self.recv(Object.assign({}, cnt)); });
+      }
+    },
+    recv: function (v) {
+      var t = now(), self = this;
+      Object.keys(v).forEach(function (p) {
+        var n = +v[p] || 0, h = self.hist[p] || (self.hist[p] = []);
+        if (!h.length || h[h.length - 1][1] !== n) h.push([t, n]);
+        while (h.length > 2 && t - h[1][0] > 1600) h.shift();
+      });
+    },
+    rate: function (p, t) {
+      var h = this.hist[p]; if (!h || !h.length) return 0;
+      var last = h[h.length - 1]; if (t - last[0] > 1300) return 0;
+      var base = h[0];
+      for (var i = 0; i < h.length; i++) if (t - h[i][0] >= 1000) base = h[i];
+      var dt = Math.max(0.5, (t - base[0]) / 1000);
+      return Math.min(12, (last[1] - base[1]) / dt);
+    },
+    force: function (s, t) {
+      var ids = sideIds(s), self = this, sum = 0;
+      ids.forEach(function (p) { sum += self.rate(p, t); });
+      return sum / Math.max(1, ids.length);
+    },
+    draw: function (t) {
+      var dt = Math.min(0.1, (t - this.lt) / 1000); this.lt = t;
+      if (!this.done && !this.paused) {
+        this.fa = this.force(this.o.a, t); this.fb = this.force(this.o.b, t);
+        this.p += (this.fa - this.fb) * 0.06 * dt;
+        if (Math.abs(this.p) >= 1) { this.out = this.p > 0 ? 1 : -1; this.finish(); }
+      }
+      sumoScene(this.o.a, this.o.b, this.p, t, null);
+      var bw = 150;
+      [[this.fa, W / 2 - 40 - bw, this.o.a], [this.fb, W / 2 + 40, this.o.b]].forEach(function (m) {
+        ctx.fillStyle = '#000'; ctx.fillRect(m[1] - 2, 404, bw + 4, 16);
+        ctx.fillStyle = '#2A2440'; ctx.fillRect(m[1], 406, bw, 12);
+        ctx.fillStyle = sideCol(m[2]); ctx.fillRect(m[1], 406, Math.round(bw * clamp(m[0] / 12, 0, 1)), 12);
+      });
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () {
+      if (tapSub) { tapSub.close(); tapSub = null; }
+      var o = this.o, win;
+      if (this.out) win = this.out > 0 ? o.a : o.b;
+      else if (Math.abs(this.p) > 0.001) win = this.p > 0 ? o.a : o.b;
+      else win = this.fa >= this.fb ? o.a : o.b;
+      go('sumo_out', Object.assign({}, o, { win: win, lose: win === o.a ? o.b : o.a, p: this.out ? this.out * 1.3 : this.p }));
+    }
+  });
+  S.sumo_out = {
+    enter: function (o) {
+      var bt = o.bt, self = this, wids = sideIds(o.win), v;
+      this.o = o; this.pops = [];
+      if (!bt.bonus) SU.wins[SU.i] = o.win;
+      if (bt.bonus) v = o.win === 'host' ? 200 : 50;
+      else v = bt.fin ? 200 : 100;
+      addPts(wids, v);
+      if (G.score[o.win] != null) G.score[o.win] += v;
+      if (bt.fin) SU.champ = o.win;
+      G.phase = 'sumo_out'; pub({ bout: boutPub(o), win: o.win, pts: v });
+      SFX.ko(); shake = now(); at(700, function () { SFX.win(); });
+      SFX.cheer();
+      title(bt.bonus ? (o.win === 'host' ? 'אסף הענק ניצח את כולם!' : 'כולם הפילו את אסף!') : sideSpan(o.win) + (bt.fin ? ' אלופי הסומו!' : ' ניצחו!'), 22);
+      sub('+' + v + ' לכל מי שבצד המנצח', 64);
+    },
+    draw: function (t) {
+      var st = {}; st[this.o.win] = 'won'; st[this.o.lose] = 'lost';
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      sumoScene(this.o.a, this.o.b, this.o.p, t, st);
+      ctx.restore();
+    },
+    next: function () {
+      SU.i++;
+      if (SU.i < SU.bouts.length) go('sumo_vs');
+      else endGame('sumo', 'סומו ראשים: ' + (SU.champ ? TNAME[SU.champ] + ' אלופי הסומו' : 'נגמר'));
+    }
+  };
+
+  /* ================================================== WHACK THE FACE */
+  var WK = null, whackSub = null;
+  var CELLX = [224, 384, 544], CELLY = [168, 258, 348];
+  START.whack = function () { playM('whack'); go('whack_who'); };
+  S.whack_who = {
+    hold: 6000,
+    enter: function () {
+      G.phase = 'whack_who'; pub();
+      title('הכה את הפרצוף!', 20);
+      sub('פרצופים קופצים מהארגזים. מכים בטלפון, 45 שניות.', 64);
+      sub('פרצוף מקבוצה אחרת <b>+10</b> · חבר/ה לקבוצה <b>−20</b> · אסף <b>+50</b>', 90);
+    },
+    draw: function (t) {
+      bg('bg_market', 0.45);
+      var colW = W / G.tk.length;
+      G.tk.forEach(function (tk, i) {
+        sprC('tnbig_' + tk, colW * i + colW / 2, 140);
+        members(tk).forEach(function (p, j) { head(p, colW * i + colW / 2 - 60 + (j % 4) * 40, 250 + Math.floor(j / 4) * 46 - (Math.floor(t / 400 + j) % 2) * 2, 38); });
+      });
+    },
+    next: function () { go('whack_go'); }
+  };
+  function whackSched(faces, s) {
+    var out = [], free = [0, 0, 0, 0, 0, 0, 0, 0, 0], t = 300, hi = HOST ? faces.indexOf(HOST) : -1, others = [];
+    faces.forEach(function (p, i) { if (i !== hi) others.push(i); });
+    if (!others.length) others = [0];
+    while (t < s * 1000 - 700) {
+      var prog = t / (s * 1000), dur = Math.round(1350 - prog * 450 + Math.random() * 200);
+      var active = out.filter(function (o) { return o[2] <= t && o[2] + o[3] > t; }).length;
+      var cells = []; for (var c = 0; c < 9; c++) if (free[c] <= t) cells.push(c);
+      if (active < 3 && cells.length) {
+        var cell = cells[Math.floor(Math.random() * cells.length)];
+        var i = hi >= 0 && Math.random() < 0.08 ? hi : others[Math.floor(Math.random() * others.length)];
+        out.push([cell, i, t, dur]); free[cell] = t + dur + 200;
+      }
+      t += Math.round(330 + Math.random() * 250 - prog * 120);
+    }
+    return out;
+  }
+  function whackPts(hitter, target) {
+    if (isHost(target) && !isHost(hitter)) return 50;
+    return G.teams[hitter] && G.teams[hitter] === G.teams[target] ? -20 : 10;
+  }
+  S.whack_go = Object.assign({}, timed, {
+    enter: function () {
+      var self = this, s = secs(45), lead = 1500;
+      this.faces = presentIds(); this.sched = whackSched(this.faces, s);
+      this.wid = G.sid + '-w' + AR.n; this.start0 = now() + lead; this.sc = {}; this.hitsOn = {}; this.prevH = {}; this.fx = [];
+      this.startT(s + lead / 1000); G.phase = 'whack_go';
+      pub({ wid: this.wid, faces: this.faces, sched: this.sched, lead: lead, secs: s, ends: Date.now() + s * 1000 + lead });
+      if (whackSub) whackSub.close();
+      whackSub = db.listen('whack/' + this.wid, function (v) { self.recv(v || {}); });
+      el('asub', 'פרצוף מקבוצה אחרת <b>+10</b><br>חבר/ה לקבוצה <b>−20</b><br>אסף <b>+50</b>', 'top:70px;left:8px;right:auto;width:140px;text-align:right;font-size:12px');
+      if (DEMO) {
+        var mine = {};
+        demoLoop('whack_go', 160, function () {
+          var e = now() - self.start0; if (e < 0) return;
+          var act = self.sched.filter(function (o) { return o[2] <= e && o[2] + o[3] > e; }); if (!act.length || Math.random() < 0.3) return;
+          var pop = act[Math.floor(Math.random() * act.length)], target = self.faces[pop[1]];
+          var hitter = self.faces[Math.floor(Math.random() * self.faces.length)]; if (hitter === target) return;
+          var m = mine[hitter] || (mine[hitter] = { p: 0, h: {} });
+          m.p += whackPts(hitter, target); m.h[target] = (m.h[target] || 0) + 1;
+          self.recv(JSON.parse(JSON.stringify(mine)));
+        });
+      }
+    },
+    popAt: function (target, e) {
+      var best = null, bd = 1e9, self = this;
+      this.sched.forEach(function (o) {
+        if (self.faces[o[1]] !== target) return;
+        var d = e < o[2] ? o[2] - e : e > o[2] + o[3] ? e - o[2] - o[3] : 0;
+        if (d < bd) { bd = d; best = o; }
+      });
+      return bd < 800 ? best : null;
+    },
+    recv: function (v) {
+      var self = this, e = now() - this.start0;
+      Object.keys(v).forEach(function (p) {
+        var r = v[p] || {}, h = r.h || {}, prev = self.prevH[p] || {};
+        self.sc[p] = +r.p || 0;
+        Object.keys(h).forEach(function (tg) {
+          var d = (+h[tg] || 0) - (prev[tg] || 0); if (d <= 0) return;
+          self.hitsOn[tg] = (self.hitsOn[tg] || 0) + d;
+          var pop = self.popAt(tg, e);
+          self.fx.push({ c: pop ? pop[0] : Math.floor(Math.random() * 9), t: now(), col: (TC[G.teams[p]] || ['#FFE14A'])[0] });
+          SFX.bonk();
+        });
+        self.prevH[p] = Object.assign({}, h);
+      });
+    },
+    draw: function (t) {
+      var self = this, e = now() - this.start0;
+      bg('bg_market');
+      G.tk.forEach(function (tk) { G.score[tk] = members(tk).reduce(function (s, p) { return s + (self.sc[p] || 0); }, 0); });
+      hud('pop', null);
+      for (var c = 0; c < 9; c++) {
+        var cx = CELLX[c % 3], top = CELLY[Math.floor(c / 3)];
+        this.sched.forEach(function (o) {
+          if (o[0] !== c || e < o[2] || e > o[2] + o[3]) return;
+          var a = e - o[2], b = o[2] + o[3] - e, rise = Math.min(1, a / 120, b / 120);
+          head(self.faces[o[1]], cx, top + 18 - rise * 46, 50);
+        });
+        spr('crate', cx - 64, top, { s: 2 });
+      }
+      this.fx = this.fx.filter(function (f) { return t - f.t < 600; });
+      this.fx.forEach(function (f) {
+        var a = t - f.t, cx = CELLX[f.c % 3], top = CELLY[Math.floor(f.c / 3)];
+        if (a < 300) { burst(cx, top - 10, 18 + a / 20, ['#000000', f.col, '#FFE14A', '#FFFFFF'], 9, a / 200); spr('mallet', cx - 10, top - 76, { s: 2, rot: -0.9 + Math.min(1, a / 120) * 0.9 }); }
+        else dizzy(cx, top - 40, t);
+      });
+      var top5 = Object.keys(this.sc).sort(function (a, b) { return self.sc[b] - self.sc[a]; }).slice(0, 5);
+      top5.forEach(function (p, i) { var y = 92 + i * 44; head(p, 650, y + 34, 32); num(String(self.sc[p]), self.sc[p] < 0 ? 'd7r' : 'd7y', 676, y + 12); });
+      var left = timerTick(this);
+      if (e < 0) num(String(Math.ceil(-e / 1000)), 'd14y', W / 2, 60, 'center', 3);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () {
+      if (whackSub) { whackSub.close(); whackSub = null; }
+      go('whack_end', { sc: this.sc, hitsOn: this.hitsOn });
+    }
+  });
+  function woundedHead(p) {
+    var key = 'w|' + p; if (cache[key]) return cache[key];
+    var hd = P[p] && P[p].head; if (!hd) return placeholderHead();
+    var c = canvas(hd.width, hd.height), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    x.drawImage(hd, 0, 0); wounds(x, 0, 0, hd.width, hd.height);
+    pxEll(x, hd.width * 0.66, hd.height * 0.5, Math.round(hd.width * 0.12), Math.round(hd.height * 0.08), 'rgba(34,6,52,0.75)');
+    pxEll(x, hd.width * 0.25, hd.height * 0.25, 5, 4, '#000'); pxEll(x, hd.width * 0.25, hd.height * 0.25, 4, 3, '#FF4F66');
+    cache[key] = c; return c;
+  }
+  S.whack_end = {
+    enter: function (r) {
+      var self = this, sc = r.sc, hits = r.hitsOn;
+      this.top = Object.keys(hits).filter(function (p) { return P[p]; }).sort(function (a, b) { return hits[b] - hits[a]; }).slice(0, 3);
+      var best = Object.keys(sc).sort(function (a, b) { return sc[b] - sc[a]; })[0];
+      Object.keys(sc).forEach(function (p) { addPts([p], sc[p]); });
+      G.tk.forEach(function (tk) { G.score[tk] = members(tk).reduce(function (s, p) { return s + (sc[p] || 0); }, 0); });
+      G.phase = 'whack_end'; pub({ top: this.top, hits: hits, best: best || null, bestPts: best ? sc[best] : 0 });
+      title('הכי חטפו הערב', 18); SFX.ko();
+      var xs = [384, 214, 554];
+      this.top.forEach(function (p, i) { el('tag', esc(nm(p)) + '<br>' + hits[p] + ' מכות', 'left:' + (xs[i] - 40) + 'px;top:' + (i ? 318 : 334) + 'px;font-size:14px;line-height:1.25'); });
+      if (best) sub('מלך/ת הפטיש: <b>' + esc(nm(best)) + '</b> עם ' + sc[best] + ' נקודות', 386, 'font-size:16px');
+      this.best = best; this.bestPts = best ? sc[best] : 0;
+    },
+    draw: function (t) {
+      bg('bg_market', 0.4);
+      var xs = [384, 214, 554], hs = [150, 118, 118];
+      this.top.forEach(function (p, i) {
+        var h = hs[i], im = woundedHead(p), bottom = (i ? 310 : 326) - (Math.floor(t / 420 + i) % 2) * 2;
+        head(p, xs[i], bottom, h, { img: im }); dizzy(xs[i], bottom - h - 6, t);
+      });
+    },
+    next: function () { endGame('whack', 'הכה את הפרצוף: ' + (this.best ? nm(this.best) + ' עם ' + this.bestPts + ' נקודות' : 'נגמר')); }
+  };
+
+  /* ================================================== HALF HALF */
+  var HF = null;
+  START.half = function () {
+    var ids = presentIds().filter(function (p) { return !isHost(p); });
+    var L = shuffle(ids.filter(function (p) { return P[p].group === 'bezalel'; })), R = shuffle(ids.filter(function (p) { return P[p].group !== 'bezalel'; }));
+    var same = !L.length || !R.length;
+    if (same) { var all = shuffle(ids); L = all.filter(function (p, i) { return i % 2 === 0; }); R = all.filter(function (p, i) { return i % 2 === 1; }); }
+    var host = HOST && isPresent(HOST) && P[HOST], n = host ? 7 : 8, rounds = [];
+    for (var i = 0; i < n && L.length && R.length; i++) { var a = L[i % L.length], b = R[i % R.length]; if (a !== b) rounds.push({ a: a, b: b }); }
+    if (host) {
+      var hb = P[HOST].group === 'bezalel', other = same ? ids : hb ? R : L;
+      if (other.length) { var o = other[Math.floor(Math.random() * other.length)]; rounds.push(hb || same ? { a: HOST, b: o, asaf: 1 } : { a: o, b: HOST, asaf: 1 }); }
+    }
+    var all2 = presentIds();
+    HF = { rounds: rounds, i: 0, tot: {}, same: same,
+      L: same ? all2 : all2.filter(function (p) { return P[p].group === 'bezalel'; }),
+      R: same ? all2 : all2.filter(function (p) { return P[p].group !== 'bezalel'; }) };
+    playM('half');
+    if (!rounds.length) { toast('צריך לפחות שני שחקנים עם תמונה'); endGame('half', 'חצי חצי: לא היו מספיק שחקנים'); return; }
+    go('half_go');
+  };
+  function composite(a, b) {
+    var ha = headImg(a, true), hb = headImg(b, true), Hc = 120;
+    var wa = Math.round(ha.width * Hc / ha.height), wb = Math.round(hb.width * Hc / hb.height);
+    var la = Math.round(wa / 2), rb = wb - Math.round(wb / 2);
+    var c = canvas(la + rb, Hc), x = c.getContext('2d');
+    x.drawImage(ha, 0, 0, ha.width / 2, ha.height, 0, 0, la, Hc);
+    x.drawImage(hb, hb.width / 2, 0, hb.width / 2, hb.height, la, 0, rb, Hc);
+    c._la = la; return c;
+  }
+  function pixelated(c, bs, store) {
+    if (bs <= 1) return c;
+    if (store[bs]) return store[bs];
+    var s = canvas(Math.max(1, Math.ceil(c.width / bs)), Math.max(1, Math.ceil(c.height / bs))), x = s.getContext('2d');
+    x.imageSmoothingEnabled = true; x.drawImage(c, 0, 0, s.width, s.height);
+    return (store[bs] = s);
+  }
+  var HSCALE = 1.6;
+  function cityOf(p) { return CITY[P[p] && P[p].group === 'bezalel' ? 'bezalel' : 'home']; }
+  S.half_go = Object.assign({}, timed, {
+    enter: function () {
+      var self = this, rd = this.rd = HF.rounds[HF.i], s = secs(15);
+      this.hid = G.sid + '-h' + AR.n + '-' + HF.i; this.comp = composite(rd.a, rd.b); this.pix = {}; this.seen = {};
+      this.startT(s); G.phase = 'half_go'; G.votes = {};
+      pub({ hid: this.hid, r: HF.i + 1, rt: HF.rounds.length, secs: s, ends: Date.now() + s * 1000, L: HF.L, R: HF.R, same: HF.same, asaf: !!rd.asaf });
+      if (voteSub) voteSub.close();
+      voteSub = db.listen('votes/' + this.hid, function (v) { self.recv(v || {}); });
+      title(rd.asaf ? 'חצי אסף!' : 'מי בתמונה?', 12);
+      sub('סבב ' + (HF.i + 1) + ' מתוך ' + HF.rounds.length + ' · בוחרים בטלפון את שני החצאים · מהר יותר = יותר נקודות', 52);
+      if (!HF.same) { el('lbl', 'חצי שמאל<br>' + CITY.bezalel, 'top:180px;left:60px;width:160px;font-size:16px'); el('lbl', 'חצי ימין<br>' + CITY.home, 'top:180px;left:548px;width:160px;font-size:16px'); }
+      this.cnt = el('asub', '', 'top:398px');
+      if (DEMO) presentIds().forEach(function (p) {
+        setTimeout(function () {
+          if (curName !== 'half_go' || self.rd !== rd) return;
+          var v = Object.assign({}, G.votes); v[p] = { l: Math.random() < 0.6 ? rd.a : HF.L[Math.floor(Math.random() * HF.L.length)], r: Math.random() < 0.6 ? rd.b : HF.R[Math.floor(Math.random() * HF.R.length)] };
+          self.recv(v);
+        }, 800 + Math.random() * s * 800);
+      });
+    },
+    recv: function (v) {
+      G.votes = v; var self = this, t = now();
+      Object.keys(v).forEach(function (p) {
+        var x = v[p] || {}, k = x.l + '|' + x.r;
+        if (!self.seen[p] || self.seen[p].k !== k) self.seen[p] = { k: k, t: t, l: x.l, r: x.r };
+      });
+    },
+    draw: function (t) {
+      bg('bg_show');
+      var e = (now() - t0) / 1000, blocks = [16, 11, 8, 5, 3], bs = blocks[Math.min(4, Math.floor(e / 3))];
+      var im = pixelated(this.comp, bs, this.pix), w = this.comp.width * HSCALE, h = this.comp.height * HSCALE;
+      ctx.fillStyle = '#000'; ctx.fillRect(Math.round(W / 2 - w / 2 - 6), 104, Math.round(w + 12), Math.round(h + 12));
+      ctx.drawImage(im, Math.round(W / 2 - w / 2), 110, Math.round(w), Math.round(h));
+      this.cnt.textContent = Object.keys(this.seen).length + ' שלחו תשובה';
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () {
+      stopListen();
+      var rd = this.rd, self = this, pts = {}, both = [];
+      Object.keys(this.seen).forEach(function (p) {
+        if (!isPresent(p) || p === rd.a || p === rd.b) return;
+        var s = self.seen[p], el2 = (s.t - t0) / 1000, v = Math.max(20, 100 - 20 * Math.floor(el2 / 3)), tot = 0;
+        if (s.l === rd.a) tot += v; if (s.r === rd.b) tot += v;
+        if (tot) pts[p] = tot; if (s.l === rd.a && s.r === rd.b) both.push(p);
+      });
+      go('half_rev', { rd: rd, comp: this.comp, pts: pts, both: both, hid: this.hid });
+    }
+  });
+  S.half_rev = {
+    enter: function (r) {
+      this.r = r;
+      Object.keys(r.pts).forEach(function (p) { addPts([p], r.pts[p]); HF.tot[p] = (HF.tot[p] || 0) + r.pts[p]; });
+      G.phase = 'half_rev'; pub({ hid: r.hid, a: r.rd.a, b: r.rd.b, pts: r.pts, both: r.both });
+      SFX.whoosh();
+      var self = this;
+      at(900, function () { SFX.win(); title('תכירו!', 12); });
+      at(1200, function () {
+        el('tag', esc(nm(r.rd.a)) + '<br>מ' + cityOf(r.rd.a), 'left:150px;top:330px;width:160px;font-size:16px;line-height:1.25');
+        el('tag', esc(nm(r.rd.b)) + '<br>מ' + cityOf(r.rd.b), 'left:458px;top:330px;width:160px;font-size:16px;line-height:1.25');
+        sub(r.both.length ? r.both.length + ' ניחשו את שני החצאים' : 'אף אחד לא ניחש את שני החצאים', 378);
+        self.shown = true;
+      });
+    },
+    draw: function (t) {
+      bg('bg_show');
+      var r = this.r, c = r.comp, a = t - t0, k = clamp((a - 300) / 600, 0, 1), w = c.width * HSCALE, h = c.height * HSCALE, la = c._la * HSCALE;
+      var x0 = W / 2 - w / 2;
+      if (a < 1000) {
+        ctx.drawImage(c, 0, 0, c._la, c.height, Math.round(x0 - k * 150), 110, Math.round(la), Math.round(h));
+        ctx.drawImage(c, c._la, 0, c.width - c._la, c.height, Math.round(x0 + la + k * 150), 110, Math.round(w - la), Math.round(h));
+      } else {
+        var fa = clamp((a - 1000) / 300, 0, 1);
+        head(r.rd.a, 230, 110 + h, h, { a: fa }); head(r.rd.b, 538, 110 + h, h, { a: fa });
+      }
+      if (this.shown) r.both.slice(0, 16).forEach(function (p, i) { head(p, W / 2 - 15 * 22 / 2 + i * 22, 428 - (Math.floor(t / 300 + i) % 2) * 3, 20, { nocrown: true }); });
+    },
+    next: function () {
+      if (events.length) return;
+      HF.i++;
+      if (HF.i < HF.rounds.length) go('half_go');
+      else {
+        var best = Object.keys(HF.tot).sort(function (a, b) { return HF.tot[b] - HF.tot[a]; })[0];
+        endGame('half', 'חצי חצי: ' + (best ? nm(best) + ' זיהה/תה הכי מהר' : 'נגמר'));
+      }
+    }
+  };
+
+  /* ================================================== MOST LIKELY TO (drinking) */
+  var DQ = [
+    'מי הכי סביר לשלוח הודעה לאקס הלילה?',
+    'מי הכי סביר להיעלם מהמסיבה בלי להגיד שלום?',
+    'מי הכי סביר להירדם ראשון על הספה?',
+    'מי הכי סביר לריב עם נהג מונית על המסלול?',
+    'מי הכי סביר לבכות בחתונה של אנשים שבקושי מכירים?',
+    'מי הכי סביר להעמיד פנים שיודעים את כל המילים לשיר?',
+    'מי הכי סביר להשתלט על המוזיקה במסיבה?',
+    'מי הכי סביר לשקר על הגיל באפליקציית היכרויות?',
+    'מי הכי סביר להתחיל ויכוח פוליטי בארוחה משפחתית?',
+    'מי הכי סביר להגיד "רק עוד אחד" ולהישאר עד הבוקר?',
+    'מי הכי סביר לכתוב ביקורת זועמת על מסעדה?',
+    'מי הכי סביר להבריז מהעבודה עם תירוץ מומצא?',
+    'מי הכי סביר לעשות קעקוע ספונטני בחו״ל?',
+    'מי הכי סביר לשכוח איפה האוטו חונה?',
+    'מי הכי סביר לגלול באינסטגרם של האקס בשלוש בלילה?',
+    'מי הכי סביר לשלוח הודעה קולית של ארבע דקות?',
+    'מי הכי סביר להשאיר ״נקרא״ ולא לענות שבוע?',
+    'מי הכי סביר לחזור לאקס ולהגיד שזה שונה הפעם?',
+    'מי הכי סביר לקנות משהו יקר מאוד בשתיים בלילה באינטרנט?',
+    'מי הכי סביר להתאהב במישהו בתור לשירותים?',
+    'מי הכי סביר לפתוח את הקבוצה המשפחתית ולצאת ממנה?',
+    'מי הכי סביר להיתפס באמצע רכילות על מישהו שעומד ממש מאחור?',
+    'מי הכי סביר להמציא אלרגיה כדי לא לאכול משהו?',
+    'מי הכי סביר לבטל תוכניות שהם עצמם קבעו?',
+    'מי הכי סביר לגנוב מצית ולא להחזיר?',
+    'מי הכי סביר להתעורר בעיר אחרת בלי לזכור איך?',
+    'מי הכי סביר להתחיל עם מישהו מהקבוצה הזאת הלילה?',
+    'מי הכי סביר לשלוח צילום מסך לאדם הלא נכון?',
+    'מי הכי סביר לנהל חשבון אינסטגרם סודי?',
+    'מי הכי סביר להגיד ״אני בדרך״ כשהם עוד במקלחת?'
+  ];
+  var DQB = 'מי הכי סביר לשכוח שהיום יום ההולדת של אסף?';
+  var DK = null;
+  START.drink = function () { AR.dq = AR.dq || {}; var dn = DQ.filter(function (q) { return !AR.dq[q]; }); if (dn.length < 8) { AR.dq = {}; dn = DQ.slice(); }
+    DK = { qs: shuffle(dn).slice(0, 8), i: 0, bqNext: false }; DK.qs.forEach(function (q) { AR.dq[q] = 1; }); playM('drink'); go('drink_go'); };
+  function crowdPos(ids) {
+    var pos = {}, n = ids.length, per = Math.ceil(n / 2);
+    ids.forEach(function (p, i) { var row = i < per ? 0 : 1, j = row ? i - per : i, cnt = row ? n - per : per; pos[p] = { x: Math.round(60 + (j + 0.5) * (648 / Math.max(1, cnt))), y: row ? 424 : 372 }; });
+    return pos;
+  }
+  function drinkNext() {
+    if (DK.bqNext) { go('drink_go'); return; }
+    if (DK.i < DK.qs.length) go('drink_go');
+    else {
+      var most = Object.keys(AR.drinkN).sort(function (a, b) { return AR.drinkN[b] - AR.drinkN[a]; })[0];
+      endGame('drink', 'הכי סביר: ' + (most ? nm(most) + ' נבחר/ה ' + AR.drinkN[most] + ' פעמים הערב' : 'נגמר'));
+    }
+  }
+  S.drink_go = Object.assign({}, timed, {
+    enter: function () {
+      var self = this, s = secs(10);
+      this.isB = !!DK.bqNext; DK.bqNext = false;
+      this.q = this.isB ? DQB : DK.qs[DK.i];
+      this.did = G.sid + '-d' + AR.n + '-' + DK.i + (this.isB ? 'b' : '');
+      this.ids = presentIds(); this.pos = crowdPos(this.ids); this.lastN = 0;
+      this.startT(s); G.phase = 'drink_go'; G.votes = {};
+      pub({ did: this.did, text: this.q, faces: this.ids, secs: s, ends: Date.now() + s * 1000, qn: DK.i + 1, qt: DK.qs.length, bq: this.isB });
+      listenVotes(this.did);
+      bubble(this.q, 'pop');
+      this.cnt = sub('', 248);
+      if (DEMO) this.ids.forEach(function (p) {
+        setTimeout(function () {
+          if (curName !== 'drink_go' || self.did !== G.extra.did) return;
+          var pick = self.ids[Math.floor(Math.pow(Math.random(), 2) * self.ids.length)]; if (pick === p) return;
+          G.votes = Object.assign({}, G.votes); G.votes[p] = pick;
+        }, 500 + Math.random() * s * 800);
+      });
+    },
+    skip: function () { this.done = true; stopListen(); if (!this.isB) DK.i++; drinkNext(); },
+    draw: function (t) {
+      bg('bg_pool');
+      var self = this, n = Object.keys(G.votes || {}).filter(isPresent).length;
+      if (n > this.lastN) { SFX.clink(); this.lastN = n; }
+      this.cnt.textContent = n + ' הצביעו · ההצבעה אנונימית';
+      for (var i = 0; i < n; i++) { var row = Math.floor(i / 10); spr('cup', W / 2 - 110 + (i % 10) * 22 + row * 11, 300 - row * 26, { s: 2 }); }
+      this.ids.forEach(function (p, i) { var s = self.pos[p]; head(p, s.x, s.y - (Math.floor(t / 400 + i) % 2) * 2, 40); });
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () { stopListen(); go('drink_rev', { q: this.q, did: this.did, isB: this.isB, votes: Object.assign({}, G.votes), ids: this.ids }); }
+  });
+  S.drink_rev = {
+    enter: function (r) {
+      var self = this, cnt = {}, max = 0;
+      this.r = r; this.pos = crowdPos(r.ids); this.cups = []; this.win = []; this.splash = 0;
+      Object.keys(r.votes).forEach(function (p) { var v = r.votes[p]; if (isPresent(p) && P[v] && v !== p) { cnt[v] = (cnt[v] || 0) + 1; max = Math.max(max, cnt[v]); } });
+      var win = max ? Object.keys(cnt).filter(function (p) { return cnt[p] === max; }) : [];
+      if (!r.isB) DK.i++;
+      G.phase = 'drink_rev'; pub({ did: r.did, text: r.q, cnt: cnt, win: win });
+      bubble(r.q, 'pop', 'small');
+      SFX.drumroll();
+      var T = 400;
+      Object.keys(cnt).forEach(function (p) { for (var i = 0; i < cnt[p]; i++) { (function (p) { self.cups.push({ p: p, t0: T }); at(T + 500, SFX.clink); })(p); T += 110; } });
+      T += 900;
+      at(T, function () {
+        if (!win.length) { title('אף אחד לא נבחר', 150); return; }
+        self.win = win; self.splash = now(); SFX.splash(); setTimeout(SFX.gulp, 500); setTimeout(SFX.cheer, 900);
+        win.forEach(function (p) { AR.drinkN[p] = (AR.drinkN[p] || 0) + 1; });
+        title(win.length > 1 ? 'תיקו! לחיים ושותים יחד!' : 'לגימה!', 120, 'font-size:40px;color:#FF77A8');
+        sub(win.map(function (p) { return '<b>' + esc(nm(p)) + '</b> · נבחר/ה ' + AR.drinkN[p] + ' ' + (AR.drinkN[p] === 1 ? 'פעם' : 'פעמים') + ' הערב'; }).join('<br>'), 330, 'font-size:15px');
+        pub({ did: r.did, text: r.q, cnt: cnt, win: win, done: true, times: win.map(function (p) { return AR.drinkN[p]; }) });
+      });
+    },
+    skip: function () { this.next(); },
+    draw: function (t) {
+      bg('bg_pool');
+      var self = this, a = t - t0;
+      if (!this.splash) {
+        this.r.ids.forEach(function (p, i) { var s = self.pos[p]; head(p, s.x, s.y - (Math.floor(t / 400 + i) % 2) * 2, 40); });
+        this.cups.forEach(function (c) {
+          var k = clamp((a - c.t0) / 500, 0, 1); if (a < c.t0) return;
+          var s = self.pos[c.p], x = W / 2 + (s.x - W / 2) * k, y = 300 + (s.y - 60 - 300) * k - Math.sin(Math.PI * k) * 80;
+          spr('cup', x - 10, y, { s: 2 });
+        });
+      } else {
+        var e = t - this.splash, n = this.win.length;
+        this.win.forEach(function (p, i) { var x = W / 2 + (i - (n - 1) / 2) * 190; head(p, x, 310, 130); spr('cup', x + 50, 250, { s: 3, rot: Math.min(1, e / 400) * -0.6 }); });
+        if (e < 1400) for (var d = 0; d < 26; d++) {
+          var ang = d * 0.9, sp = 120 + (d % 5) * 40, tt = e / 1000;
+          ctx.fillStyle = d % 3 ? '#9FE8FF' : '#FFFFFF';
+          ctx.fillRect(Math.round(W / 2 + Math.cos(ang) * sp * tt), Math.round(230 - Math.abs(Math.sin(ang)) * sp * tt + 300 * tt * tt), 6, 6);
+        }
+      }
+    },
+    next: function () { if (events.length) return; drinkNext(); }
+  };
+
+  /* ================================================== host commands and the demo */
+  function hostCmd(c) {
+    if (c === 'skip' && cur && cur.skip && (curName === 'drink_go' || curName === 'drink_rev')) cur.skip();
+    else if (c === 'bq' && AR.game === 'drink' && DK) { DK.bqNext = true; toast('שאלת יום ההולדת עולה בשאלה הבאה'); }
+  }
+  function arListen(onErr) {
+    db.listen('host/pid', function (v) { if (v && v !== HOST) { HOST = v; cache = {}; if (G.phase !== 'boot') pub(G.extra); } }, onErr);
+    var lastCmd = null;
+    db.listen('host/cmd', function (v) { var t = v && v.t; if (lastCmd !== null && t && t !== lastCmd) hostCmd(v.c); lastCmd = t || 0; }, onErr);
+  }
+  function arDemoSetup() {
+    addPlayer('demo0', { name: 'אסף', group: 'bezalel', head: demoFace(0) });
+    (CONTENT.r2 || []).forEach(function (q) { if (/^d2_/.test(q.id)) q.src = q.owners.map(function (o) { return 'd1_' + o.slice(4); }); });
+  }
+  function demoMenu(mqid) {
+    presentIds().forEach(function (p) {
+      setTimeout(function () {
+        if (curName !== 'menu') return;
+        var ks = GK.filter(function (k) { return !(k === 'sf' && sfOff()); });
+        var lo = ks.slice().sort(function (a, b) { return (AR.played[a] || 0) - (AR.played[b] || 0); })[0];
+        G.votes = Object.assign({}, G.votes); G.votes[p] = Math.random() < 0.6 ? lo : ks[Math.floor(Math.random() * ks.length)];
+      }, 500 + Math.random() * 7000);
+    });
+  }
+  function autoStep(t) {
+    if (!cur || cur.timed || help) return;
+    var hold = cur.hold || 3200;
+    if (events.length || t - t0 < hold || t - autoStep.at < hold) return;
+    autoStep.at = t; next();
+  }
+  autoStep.at = 0;
+  wireAudio();
+
+
+  /* ============================================================ demo mode (no phones, no server) */
+  function fakeDb() {
+    var ok = function () { return Promise.resolve(null); };
+    return { put: ok, patch: ok, get: ok, del: ok, listen: function () { return { close: function () {} }; } };
+  }
+  function demoFace(i) {
+    var c = canvas(60, 74), x = c.getContext('2d');
+    var skins = ['#F2C9A5', '#E8A27C', '#C98B5E', '#8D5A3B', '#F5D3B8'], hairs = ['#2B1B12', '#5A3A1E', '#D9A441', '#161616', '#A33B20'];
+    pxEll(x, 30, 38, 29, 35, '#000'); pxEll(x, 30, 40, 26, 31, skins[i % 5]);
+    x.fillStyle = hairs[(i * 3) % 5]; x.fillRect(6, 6, 48, 16); x.fillRect(4, 12, 8, 22); x.fillRect(48, 12, 8, 22);
+    x.fillStyle = '#1A1010'; x.fillRect(18, 36, 6, 6); x.fillRect(36, 36, 6, 6); x.fillRect(23, 54, 14, 4);
+    return c.toDataURL();
+  }
+  function demoSetup() {
+    var firsts = ['נועה', 'יונתן', 'מאיה', 'גיא', 'שיר', 'עמית', 'טל', 'רן', 'הדס', 'אמיר', 'מיכל', 'עמרי', 'יובל', 'זהר', 'פולינה', 'נדב'];
+    var demo = { r1: [], r2: [], r3: [], couples: [] };
+    firsts.forEach(function (n, i) {
+      var pid = 'demo' + i; addPlayer(pid, { name: n + ' דמו', group: i % 2 ? 'home' : 'bezalel', head: demoFace(i) });
+      setTimeout(function () { present[pid] = Date.now(); }, 800 + i * 300);
+      demo.r1.push({ id: 'd1_' + i, text: 'סוד לדוגמה מספר ' + (i + 1) + ': פעם עשיתי משהו שאף אחד כאן לא יודע עליו.', owner: pid });
+      if (i % 2) demo.r2.push({ id: 'd2_' + i, text: 'סיפור מעורבב לדוגמה, משני סודות של שני אנשים שונים.', owners: ['demo' + (i - 1), pid] });
+      demo.r3.push({ id: 'd3_' + i, text: 'סוד לגמר מספר ' + (i + 1) + '.', owner: pid });
+    });
+    if (!CONTENT.r1 || !CONTENT.r1.length) CONTENT = demo;
+  }
+  function demoVotes(q, secs, fin) {
+    var owners = ownersOf(q), ids = presentIds(), qid = q.id;
+    var voters = fin ? members(G.fin) : Object.keys(G.teams).filter(isPresent);
+    voters.forEach(function (p) {
+      setTimeout(function () {
+        if (!G.q || G.q.id !== qid) return;
+        var v = owners.map(function (o) { return Math.random() < 0.55 ? o : ids[Math.floor(Math.random() * ids.length)]; });
+        G.votes = Object.assign({}, G.votes); G.votes[p] = v;
+      }, 400 + Math.random() * Math.min(secs * 700, 8000));
+    });
+    if (fin) setTimeout(function () { if (G.q && G.q.id === qid) G.boss = Math.random() < 0.5 ? owners[0] : ids[0]; }, 2500);
+  }
+
+  /* ============================================================ input */
+  var help = null;
+  function toggleHelp() {
+    if (help) { help.remove(); help = null; return; }
+    help = document.createElement('div'); help.className = 'help';
+    help.innerHTML = '<b>רווח / Enter / קליק</b> · הלאה (בזמן הצבעה: לסיים אותה עכשיו)<br><b>P</b> · לעצור או להמשיך את הטיימר<br><b>M</b> · להשתיק או להחזיר את הסאונד<br><b>F</b> · מסך מלא<br><b>N</b> · לדלג לסוף הסבב (בזמן הצבעה)<br><b>R</b> · במסך הפתיחה: להמשיך משחק שנעצר<br><b>H</b> · לסגור את העזרה';
+    stage.appendChild(help);
+  }
+  addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === ' ' || k === 'enter' || k === 'arrowleft' || k === 'pagedown') { e.preventDefault(); next(); }
+    else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {}); }
+    else if (k === 'm') { muted = !muted; Array.prototype.forEach.call(document.querySelectorAll('audio'), function (a) { a.muted = muted; }); toast(muted ? 'בלי סאונד' : 'עם סאונד'); }
+    else if (k === 'p' && cur && cur.pause) cur.pause();
+    else if (k === 'h') toggleHelp();
+    else if (k === 'r' && curName === 'boot') S.boot.resume();
+    else if (k === 'd' && curName === 'boot' && !DEMO) location.search = '?demo';
+    else if (k === 'n' && (curName === 'vote' || (curName === 'reveal' && !events.length))) { stopListen(); G.shown = null; G.qi = G.rq.length; save(); go('scores'); }
+  });
+  addEventListener('click', function () { next(); });
+
+  /* ============================================================ data */
+  var rosterT = null, rosterSent = '';
+  function sendRoster() {
+    clearTimeout(rosterT);
+    rosterT = setTimeout(function () {
+      var r = {}; Object.keys(P).forEach(function (k) { r[k] = P[k].name; });
+      var js = JSON.stringify(r); if (js === rosterSent) return; rosterSent = js;
+      db.put('roster', r).catch(function () { rosterSent = ''; });
+    }, 1500);
+  }
+  function connect() {
+    if (DEMO) { demoSetup(); arDemoSetup(); return; }
+    var warned = false;
+    var onErr = function () { if (!warned) { warned = true; toast('אין חיבור לשרת · מנסה שוב'); setTimeout(function () { warned = false; }, 8000); } };
+    db.listen('players', function (v) { v = v || {}; Object.keys(v).forEach(function (k) { addPlayer(k, v[k]); }); sendRoster(); }, onErr);
+    db.listen('present', function (v) {
+      v = v || {}; var before = present; present = v;
+      Object.keys(v).forEach(function (p) { if (!before[p] && isPresent(p) && G.tk.length) joinLate(p); });
+    }, onErr);
+    var lastNext = null;
+    db.listen('host/next', function (v) { if (lastNext !== null && v !== lastNext) next(); lastNext = v == null ? 0 : v; }, onErr);
+    arListen(onErr);
+  }
+
+  /* ============================================================ loop */
+  function frame(t) {
+    ctx.clearRect(0, 0, W, H);
+    runEvents(t);
+    if (cur && cur.draw) cur.draw(t);
+    if (AUTO) autoStep(t);
+    requestAnimationFrame(frame);
+  }
+  var fontsReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 19px Rubik'), document.fonts.load('800 24px Rubik')]).catch(function () {}) : Promise.resolve();
+  Promise.all([loadAssets(), fontsReady]).then(function () {
+    connect(); go('boot'); requestAnimationFrame(frame);
+  });
+  window.SF_DEBUG = { AR: AR, host: function () { return HOST; }, G: G, P: P, present: function () { return present; }, go: go, next: next, scene: function () { return curName; }, events: function () { return events.length; }, content: function () { return CONTENT; } };
+})();
