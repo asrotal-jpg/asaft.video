@@ -1524,7 +1524,7 @@
       this.n = 0; this.cd = 0;
       G.phase = 'sumo_vs'; pub({ bout: boutPub(this.o) });
       title(bt.bonus ? 'בונוס: כולם נגד אסף הענק!' : (bt.fin ? 'הגמר: ' : 'קרב ' + (SU.i + 1) + ': ') + (bt.bonus ? '' : sideSpan(this.o.a) + ' נגד ' + sideSpan(this.o.b)), 18);
-      sub(bt.bonus ? 'אסף לבד מול כולם. הקצב שלו נספר כמו קבוצה שלמה.' : 'לוחצים הכי מהר שאפשר על הכפתור בטלפון. מי שדוחף את השני מחוץ לזירה מנצח.', 58, 'left:110px;right:110px;background:rgba(18,11,46,.85);padding:4px 10px;border:2px solid #000');
+      sub(bt.bonus ? 'אסף לבד מול כולם: הקצב שלו מול הקצב הממוצע של כל השאר.' : 'לוחצים הכי מהר שאפשר על הכפתור בטלפון. מי שדוחף את השני מחוץ לזירה מנצח.', 58, 'left:110px;right:110px;background:rgba(18,11,46,.85);padding:4px 10px;border:2px solid #000');
       SFX.fight();
     },
     draw: function (t) {
