@@ -565,7 +565,7 @@
     else if (ph === 'menu_pick') { sfx('pick|' + G.seq, function (a) { a.coin(); }); html('<p class="small">המשחק הבא</p><p class="big">' + esc(G.he || '') + '</p>' + look()); }
     else if (ph === 'board') {
       var r = toArr(G.rank), i = r.indexOf(me.id);
-      html('<p class="big">' + (G.fin ? 'הטבלה הסופית' : 'טבלת הערב') + '</p>' + (G.fin ? '<p class="small">תודה ששיחקתם!</p>' : G.last ? '<p class="small">' + esc(G.last) + '</p>' : '') +
+      html('<p class="big">' + (G.over ? 'הטבלה הסופית' : 'טבלת הערב') + '</p>' + (G.over ? '<p class="small">תודה ששיחקתם!</p>' : G.last ? '<p class="small">' + esc(G.last) + '</p>' : '') +
         '<div class="pts plus" dir="ltr">' + myPts() + '</div><p>' + (i >= 0 ? 'אתם במקום ' + (i + 1) + ' מתוך ' + r.length : '') + '</p>' + look());
     }
     else if (ph === 'sumo_vs') {
@@ -629,6 +629,7 @@
       $('hbBq').addEventListener('click', function () { cmd('bq'); });
     }
     var drink = G && G.game === 'drink';
+    $('hbNext').classList.toggle('hide', !!G.over);
     $('hbSkip').classList.toggle('hide', !drink); $('hbBq').classList.toggle('hide', !drink);
   }
 

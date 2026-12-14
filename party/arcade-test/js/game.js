@@ -2191,7 +2191,7 @@
   function shipCols(ids) {
     var o = {}, j = 0;
     ids.forEach(function (p) {
-      if (isHost(p)) { o[p] = ['#FFD23F', 'הזהובה עם הכתר', 0]; return; }
+      if (isHost(p)) { o[p] = ['#FFD23F', 'זהובה עם הכתר', 0]; return; }
       var c = SHIP_COLS[j % 16], st = Math.floor(j / 16) % 2; j++;
       o[p] = [c[0], c[1] + (st ? ' עם פסים' : ''), st];
     });
@@ -2601,7 +2601,7 @@
       G.phase = 'board'; AR.game = null; AR.over = 1; save();
       spMusic();
       var r = this.rank = rankAll();
-      pub({ rank: r.slice(0, 60), last: '', fin: 1 });
+      pub({ rank: r.slice(0, 60), last: '', over: 1 });
       el('atitle', 'הטבלה הסופית', 'top:14px;font-size:30px;color:#39FF14');
       var cols = MF.podium.cols, px = 164, py = 292;
       [0, 1, 2].forEach(function (i) {
