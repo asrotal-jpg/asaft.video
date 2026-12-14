@@ -1,6 +1,8 @@
 /* Before the TV loads: point it at the /test corner, and give it the rehearsal's secrets (or the bots' own). */
 (function () {
   'use strict';
+  /* iPhone: let sound play even with the ring/silent switch on */
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   window.SF_CONFIG = Object.assign({}, window.SF_CONFIG || {}, { db: LIVE.base });
   var B = LIVE.bots.map(function (b) { return b.id; });
   var T = ['פעם נרדמתי בקולנוע והתעוררתי בהקרנה הבאה', 'אני יודע/ת לדקלם את כל הפרק הראשון של הארי פוטר', 'ישנתי לילה שלם בשדה תעופה בטעות',
