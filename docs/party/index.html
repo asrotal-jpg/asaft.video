@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>SECRET FIGHTER · קרב הסודות של אסף</title>
+<meta property="og:title" content="SECRET FIGHTER · קרב הסודות של אסף">
+<meta property="og:description" content="נרשמים למשחק של יום ההולדת: שם, סלפי ושני סודות. שתי דקות.">
+<meta property="og:image" content="https://asaft.video/party/img/og.png">
+<meta property="og:image:width" content="1000">
+<meta property="og:image:height" content="525">
+<meta name="theme-color" content="#120B2E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#120B2E;color:#FFF4E0;font-family:Rubik,system-ui,sans-serif}
+body{min-height:100svh;display:flex;flex-direction:column;
+  background-image:radial-gradient(#FFF4E0 1px,transparent 1.5px),radial-gradient(#9FB8FF 1px,transparent 1.5px);
+  background-size:46px 46px,71px 71px;background-position:0 0,23px 31px;background-attachment:fixed}
+img.px,canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
+main{flex:1;width:100%;max-width:460px;margin:0 auto;padding:22px 18px 30px}
+.screen{display:none;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.screen.on{display:flex;animation:pop .25s steps(3) both}
+@keyframes pop{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.logo{width:min(84vw,330px)}
+.tag{width:min(70vw,270px);margin-top:-4px}
+.title{height:52px;width:auto}
+.panel{width:100%;background:#1E1240;border:3px solid #000;box-shadow:inset 0 0 0 3px #3A2466,0 6px 0 #000;padding:16px 16px 18px;text-align:right}
+p{margin:0;font-size:18px;line-height:1.55;font-weight:500}
+.panel p+p{margin-top:10px}
+.small{font-size:15px;color:#C9BFE8}
+.btn{appearance:none;border:3px solid #000;background:#FF2E4D;color:#fff;font:800 21px/1 Rubik,sans-serif;
+  padding:16px 22px 18px;width:100%;cursor:pointer;
+  box-shadow:inset 0 -6px 0 #B3122E,inset 0 4px 0 #FF8A9F,0 6px 0 #000;text-shadow:2px 2px 0 #7A0B1F}
+.btn:active{transform:translateY(4px);box-shadow:inset 0 -3px 0 #B3122E,inset 0 3px 0 #FF8A9F,0 2px 0 #000}
+.btn.alt{background:#2A1B54;box-shadow:inset 0 -6px 0 #1A1036,inset 0 4px 0 #4A3A80,0 6px 0 #000;text-shadow:none;font-size:18px}
+.btn[disabled]{filter:grayscale(.8) brightness(.7)}
+.row{display:flex;gap:12px;width:100%}
+.names{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.name{appearance:none;border:3px solid #000;background:#2A1B54;color:#FFF4E0;font:700 17px/1.1 Rubik,sans-serif;
+  padding:12px 4px;cursor:pointer;box-shadow:inset 0 -4px 0 #1A1036}
+.name.sel{background:#FFE14A;color:#1B1B3A;box-shadow:inset 0 -4px 0 #C49A00}
+label{display:block;font-weight:700;font-size:17px;margin:0 0 6px}
+input[type=text],textarea{width:100%;border:3px solid #000;background:#FFF4E0;color:#1B1B3A;font:500 18px/1.45 Rubik,sans-serif;
+  padding:12px;border-radius:0;box-shadow:inset 0 3px 0 #D9CDB8}
+textarea{min-height:112px;resize:vertical}
+.count{font-size:13px;color:#C9BFE8;text-align:left;margin-top:4px}
+.view{position:relative;width:min(84vw,320px);aspect-ratio:5/6;border:3px solid #000;background:#000;touch-action:none;box-shadow:0 6px 0 #000}
+.view canvas{width:100%;height:100%;display:block}
+input[type=range]{width:min(84vw,320px);accent-color:#FFE14A}
+.fighter{width:min(60vw,240px);animation:bob 0.7s steps(2) infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.err{color:#FF8A9F;font-weight:700;font-size:16px;min-height:1em}
+footer img{display:block;width:100%;height:auto}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<main>
+
+<section class="screen on" id="s-welcome">
+  <img class="px logo" src="img/logo.png" alt="SECRET FIGHTER">
+  <img class="px tag" src="img/tagline.png" alt="קרב הסודות של אסף">
+  <div class="panel">
+    <p>ביום ההולדת של אסף נשחק במשחק מכות של סודות. כל אחד שולח סוד אמיתי, ובמסיבה כולם מנסים לנחש של מי הוא.</p>
+    <p>זה לוקח שתי דקות: שם, סלפי ושני סודות.</p>
+  </div>
+  <button class="btn" data-go="s-name">יאללה, מתחילים</button>
+</section>
+
+<section class="screen" id="s-name">
+  <img class="px title" src="img/t_who.png" alt="מי אתם?">
+  <div class="names" id="names"></div>
+  <div class="panel">
+    <label for="other">לא ברשימה? כתבו את השם:</label>
+    <input type="text" id="other" maxlength="24" autocomplete="given-name" placeholder="השם שלכם">
+    <div id="groupAsk" class="hide" style="margin-top:14px">
+      <label>מאיפה אתם מכירים את אסף?</label>
+      <div class="row"><button class="name" data-group="bezalel">מבצלאל</button><button class="name" data-group="home">מהבית</button></div>
+    </div>
+  </div>
+  <div class="err" id="nameErr"></div>
+  <button class="btn" id="nameNext">הלאה</button>
+</section>
+
+<section class="screen" id="s-selfie">
+  <img class="px title" src="img/t_selfie.png" alt="צלמו סלפי">
+  <div class="panel"><p>הפנים שלכם יהפכו ללוחם פיקסלים. פנים קדימה, באור טוב, בלי משקפי שמש.</p></div>
+  <button class="btn" id="shoot">לצלם עכשיו</button>
+  <button class="btn alt" id="pick">או לבחור תמונה מהגלריה</button>
+  <input type="file" id="camIn" accept="image/*" capture="user" class="hide">
+  <input type="file" id="galIn" accept="image/*" class="hide">
+</section>
+
+<section class="screen" id="s-place">
+  <img class="px title" src="img/t_place.png" alt="מקמו את הפנים">
+  <div class="view" id="view"><canvas id="vc" width="500" height="600"></canvas></div>
+  <input type="range" id="zoom" min="100" max="300" value="100" aria-label="זום">
+  <p class="small">גררו והגדילו את התמונה כך שכל הראש, כולל השיער והזקן, יהיה בתוך האליפסה.</p>
+  <button class="btn" id="placeOk">זהו, תעשו ממני לוחם</button>
+</section>
+
+<section class="screen" id="s-preview">
+  <canvas class="px fighter" id="fc" width="64" height="96"></canvas>
+  <div class="panel"><p>ככה תיראו במשחק. בטלוויזיה תקבלו קימונו בצבע של הקבוצה שלכם.</p></div>
+  <div class="row"><button class="btn alt" data-go="s-selfie">לצלם שוב</button><button class="btn" data-go="s-secrets">מעולה</button></div>
+</section>
+
+<section class="screen" id="s-secrets">
+  <img class="px title" src="img/t_secrets.png" alt="הסודות שלכם">
+  <div class="panel">
+    <p>כתבו שני דברים אמיתיים שקרו לכם ושאף אחד כאן לא יודע. מצחיק, מוזר או מביך. בגוף ראשון.</p>
+    <p class="small">אסף לא יראה את הסודות לפני המשחק. בינה מלאכותית תנסח את כולם באותו סגנון, כדי שאי אפשר יהיה לזהות מי כתב מה.</p>
+  </div>
+  <div style="width:100%;text-align:right">
+    <label for="sec1">סוד ראשון</label>
+    <textarea id="sec1" maxlength="400" placeholder="למשל: בכיתה ו׳ זכיתי בתחרות איות ארצית, ואף אחד לא יודע"></textarea>
+  </div>
+  <div style="width:100%;text-align:right">
+    <label for="sec2">סוד שני</label>
+    <textarea id="sec2" maxlength="400" placeholder="עוד אחד. ככה יש יותר סיבובים"></textarea>
+  </div>
+  <div class="err" id="secErr"></div>
+  <button class="btn" id="send">שליחה</button>
+</section>
+
+<section class="screen" id="s-done">
+  <img class="px title" src="img/t_done.png" alt="נרשמתם!">
+  <canvas class="px fighter" id="fc2" width="64" height="96"></canvas>
+  <div class="panel">
+    <p>נתראה במסיבה. אל תספרו לאף אחד מה כתבתם.</p>
+    <p class="small">רוצים לשנות משהו? אפשר לחזור לכאן עד המסיבה.</p>
+  </div>
+  <button class="btn alt" id="again">לעדכן את הפרטים</button>
+</section>
+
+</main>
+<footer><img class="px" src="img/footer.png" alt=""></footer>
+
+<script>
+(function () {
+  'use strict';
+  var DB = 'https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app';
+  var PUB = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAro03cCEGZ0h1eWZoEYrfCoGAmgjLCJ9F/iClBdjREzcKesJYIHRgaG+CK+5+3yuH0D6p/aOAWmsZ8SzeWqbcpcN9Y/9mEAjCNcxQD8qRN3KLlgsMDtlXvWLJbVinPmpei46VFa7KAwftlbd4s0QkVaBQ8vD/rxT7oiCU53LwoZFIadyD/E878oqbOebCN/epx75MJbndtcApkLt5rNbBb/knnRGHTb5TFPHArQFT6h0tX+rYVUnHrT02t8ZSYt52/V0c4dizqrpTXtNpSlA+BuWqRs9u7Oz19Cufjh4nDTTBUZNtprunQDe515U8Srbt9WAOXeFM8bdtvuYoX9jZYQIDAQAB';
+  var MOCK = /[?&]mock\b/.test(location.search);
+  var GUESTS = [
+    ['יהונתן', 'bezalel'], ['פולינה', 'bezalel'], ['הדס', 'bezalel'], ['עמית', 'bezalel'], ['מאיה מבצלאל', 'bezalel'],
+    ['גדעון', 'bezalel'], ['עמרי', 'bezalel'], ['אריאל', 'bezalel'], ['ארטיום', 'bezalel'], ['יובל', 'bezalel'],
+    ['מיכל', 'bezalel'], ['רן', 'home'], ['מאיה מהבית', 'home'], ['נדב', 'home'], ['אליאן', 'home'], ['שיר', 'home'],
+    ['זהר', 'home'], ['טל', 'home'], ['אמיר', 'home'], ['נועה', 'home'], ['יסמין', 'home'], ['גיא', 'home']
+  ].sort(function (a, b) { return a[0].localeCompare(b[0], 'he'); });
+
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k) { try { return localStorage.getItem('sf_' + k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem('sf_' + k, v); } catch (e) {} }
+  };
+  var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head') };
+  if (!me.id) {
+    var r = new Uint8Array(9); crypto.getRandomValues(r);
+    me.id = Array.from(r, function (b) { return b.toString(36).padStart(2, '0'); }).join('').slice(0, 14);
+    store.set('id', me.id);
+  }
+
+  function show(id) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-go]').forEach(function (b) {
+    b.addEventListener('click', function () { show(b.getAttribute('data-go')); });
+  });
+
+  /* ---------- names ---------- */
+  var names = $('names');
+  GUESTS.forEach(function (g) {
+    var b = document.createElement('button');
+    b.className = 'name'; b.textContent = g[0];
+    b.addEventListener('click', function () {
+      names.querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
+      b.classList.add('sel'); $('other').value = ''; $('groupAsk').classList.add('hide');
+      me.name = g[0]; me.group = g[1]; $('nameErr').textContent = '';
+    });
+    if (me.name === g[0]) b.classList.add('sel');
+    names.appendChild(b);
+  });
+  $('other').addEventListener('input', function () {
+    names.querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
+    var v = this.value.trim();
+    me.name = v; me.group = null;
+    $('groupAsk').classList.toggle('hide', !v);
+    $('groupAsk').querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
+  });
+  $('groupAsk').querySelectorAll('.name').forEach(function (b) {
+    b.addEventListener('click', function () {
+      $('groupAsk').querySelectorAll('.name').forEach(function (x) { x.classList.remove('sel'); });
+      b.classList.add('sel'); me.group = b.getAttribute('data-group');
+    });
+  });
+  $('nameNext').addEventListener('click', function () {
+    if (!me.name) { $('nameErr').textContent = 'בחרו שם או כתבו אותו'; return; }
+    if (!me.group) { $('nameErr').textContent = 'בחרו מאיפה אתם מכירים את אסף'; return; }
+    $('nameErr').textContent = '';
+    show(me.head ? 's-preview' : 's-selfie');
+    if (me.head) drawFighter($('fc'));
+  });
+
+  /* ---------- selfie: place the face in the oval ---------- */
+  var img = null, vc = $('vc'), vx = vc.getContext('2d');
+  var VW = vc.width, VH = vc.height, OVAL = { cx: VW / 2, cy: VH * 0.48, rx: VW * 0.37, ry: VH * 0.41 };
+  var cam = { s: 1, base: 1, x: 0, y: 0 };
+  function openFile(input) { input.value = ''; input.click(); }
+  $('shoot').addEventListener('click', function () { openFile($('camIn')); });
+  $('pick').addEventListener('click', function () { openFile($('galIn')); });
+  function onFile(e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    var im = new Image();
+    im.onload = function () {
+      img = im;
+      cam.base = Math.max(VW / im.width, VH / im.height);
+      cam.s = cam.base; $('zoom').value = 100;
+      cam.x = (VW - im.width * cam.s) / 2; cam.y = (VH - im.height * cam.s) / 2;
+      show('s-place'); paint();
+    };
+    im.src = URL.createObjectURL(f);
+  }
+  $('camIn').addEventListener('change', onFile);
+  $('galIn').addEventListener('change', onFile);
+  function paint() {
+    vx.fillStyle = '#000'; vx.fillRect(0, 0, VW, VH);
+    if (img) vx.drawImage(img, cam.x, cam.y, img.width * cam.s, img.height * cam.s);
+    vx.save();
+    vx.fillStyle = 'rgba(18,11,46,.72)';
+    vx.beginPath(); vx.rect(0, 0, VW, VH);
+    vx.ellipse(OVAL.cx, OVAL.cy, OVAL.rx, OVAL.ry, 0, 0, Math.PI * 2, true);
+    vx.fill('evenodd');
+    vx.lineWidth = 6; vx.strokeStyle = '#FFE14A'; vx.setLineDash([16, 10]);
+    vx.beginPath(); vx.ellipse(OVAL.cx, OVAL.cy, OVAL.rx, OVAL.ry, 0, 0, Math.PI * 2); vx.stroke();
+    vx.restore();
+  }
+  var drag = null, pts = {};
+  vc.addEventListener('pointerdown', function (e) { vc.setPointerCapture(e.pointerId); pts[e.pointerId] = [e.clientX, e.clientY]; drag = true; });
+  vc.addEventListener('pointermove', function (e) {
+    if (!drag || !pts[e.pointerId]) return;
+    var k = VW / vc.clientWidth, p = pts[e.pointerId];
+    cam.x += (e.clientX - p[0]) * k; cam.y += (e.clientY - p[1]) * k;
+    pts[e.pointerId] = [e.clientX, e.clientY]; paint();
+  });
+  ['pointerup', 'pointercancel'].forEach(function (t) { vc.addEventListener(t, function (e) { delete pts[e.pointerId]; drag = Object.keys(pts).length > 0; }); });
+  $('zoom').addEventListener('input', function () {
+    var ns = cam.base * this.value / 100, cx = OVAL.cx, cy = OVAL.cy;
+    cam.x = cx - (cx - cam.x) * ns / cam.s; cam.y = cy - (cy - cam.y) * ns / cam.s; cam.s = ns; paint();
+  });
+
+  /* ---------- the pixel head ---------- */
+  var HW = 36, HH = 48;
+  function makeHead() {
+    var big = document.createElement('canvas'); big.width = HW * 4; big.height = HH * 4;
+    var bx = big.getContext('2d'); bx.imageSmoothingQuality = 'high';
+    var sx = (OVAL.cx - OVAL.rx - cam.x) / cam.s, sy = (OVAL.cy - OVAL.ry - cam.y) / cam.s;
+    var sw = OVAL.rx * 2 / cam.s, sh = OVAL.ry * 2 / cam.s;
+    bx.drawImage(img, sx, sy, sw, sh, 0, 0, big.width, big.height);
+    var sm = document.createElement('canvas'); sm.width = HW; sm.height = HH;
+    var sx2 = sm.getContext('2d'); sx2.imageSmoothingQuality = 'high';
+    sx2.drawImage(big, 0, 0, HW, HH);
+    var d = sx2.getImageData(0, 0, HW, HH), p = d.data, inside = [];
+    for (var y = 0; y < HH; y++) for (var x = 0; x < HW; x++) {
+      var i = (y * HW + x) * 4;
+      var ex = (x + 0.5 - HW / 2) / (HW / 2), ey = (y + 0.5 - HH / 2) / (HH / 2);
+      var on = ex * ex + ey * ey <= 1;
+      var r = p[i], g = p[i + 1], b = p[i + 2], l = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = l + (r - l) * 1.25; g = l + (g - l) * 1.25; b = l + (b - l) * 1.25;
+      r = (r - 128) * 1.12 + 128; g = (g - 128) * 1.12 + 128; b = (b - 128) * 1.12 + 128;
+      p[i] = Math.round(Math.max(0, Math.min(255, r)) / 17) * 17; p[i + 1] = Math.round(Math.max(0, Math.min(255, g)) / 17) * 17; p[i + 2] = Math.round(Math.max(0, Math.min(255, b)) / 17) * 17;
+      p[i + 3] = on ? 255 : 0;
+      if (on) inside.push(i);
+    }
+    /* k-means down to 12 colours */
+    var K = 12, cents = [];
+    for (var c = 0; c < K; c++) { var j = inside[Math.floor((c + 0.5) * inside.length / K)]; cents.push([p[j], p[j + 1], p[j + 2]]); }
+    var lab = new Array(inside.length);
+    for (var it = 0; it < 8; it++) {
+      var sums = cents.map(function () { return [0, 0, 0, 0]; });
+      inside.forEach(function (i, n) {
+        var best = 0, bd = 1e9;
+        for (var c = 0; c < K; c++) { var dr = p[i] - cents[c][0], dg = p[i + 1] - cents[c][1], db = p[i + 2] - cents[c][2]; var dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; best = c; } }
+        lab[n] = best; var s = sums[best]; s[0] += p[i]; s[1] += p[i + 1]; s[2] += p[i + 2]; s[3]++;
+      });
+      sums.forEach(function (s, c) { if (s[3]) cents[c] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+    }
+    inside.forEach(function (i, n) { var c = cents[lab[n]]; p[i] = c[0] | 0; p[i + 1] = c[1] | 0; p[i + 2] = c[2] | 0; });
+    /* 1px black outline */
+    var out = document.createElement('canvas'); out.width = HW + 2; out.height = HH + 2;
+    var ox = out.getContext('2d'), od = ox.createImageData(HW + 2, HH + 2), q = od.data;
+    var A = function (x, y) { return x >= 0 && y >= 0 && x < HW && y < HH && p[(y * HW + x) * 4 + 3] > 0; };
+    for (var y = 0; y < HH + 2; y++) for (var x = 0; x < HW + 2; x++) {
+      var o = (y * (HW + 2) + x) * 4, sxp = x - 1, syp = y - 1;
+      if (A(sxp, syp)) { var s = (syp * HW + sxp) * 4; q[o] = p[s]; q[o + 1] = p[s + 1]; q[o + 2] = p[s + 2]; q[o + 3] = 255; }
+      else if (A(sxp - 1, syp) || A(sxp + 1, syp) || A(sxp, syp - 1) || A(sxp, syp + 1)) { q[o + 3] = 255; }
+    }
+    ox.putImageData(od, 0, 0);
+    return out.toDataURL('image/png');
+  }
+
+  var bodyImg = new Image(); bodyImg.src = 'img/body.png';
+  function drawFighter(cv) {
+    var h = new Image();
+    h.onload = function () {
+      var W = 64, H = h.height + 38 - 8 + 4;
+      cv.width = W; cv.height = H;
+      var c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, H);
+      var by = H - 38 - 1;
+      var draw = function () {
+        c.drawImage(bodyImg, 4, by);
+        var hx = 4 + 20 - Math.round(h.width / 2), hy = by - h.height + 8;
+        c.drawImage(h, hx, hy);
+        /* white headband, preview only (the TV draws it in the team colour) */
+        var band = hy + Math.round(h.height * 0.3);
+        var id = c.getImageData(hx, band, h.width, 2);
+        for (var k = 0; k < id.data.length; k += 4) if (id.data[k + 3] > 0 && !(id.data[k] === 0 && id.data[k + 1] === 0 && id.data[k + 2] === 0)) { id.data[k] = 255; id.data[k + 1] = 244; id.data[k + 2] = 224; }
+        c.putImageData(id, hx, band);
+      };
+      if (bodyImg.complete) draw(); else bodyImg.onload = draw;
+    };
+    h.src = me.head;
+  }
+  $('placeOk').addEventListener('click', function () {
+    me.head = makeHead(); store.set('head', me.head);
+    show('s-preview'); drawFighter($('fc'));
+  });
+
+  /* ---------- secrets: sealed before they leave the phone ---------- */
+  var b64 = function (buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); };
+  var unb64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  var pubKey = null;
+  function key() {
+    if (!pubKey) pubKey = crypto.subtle.importKey('spki', unb64(PUB), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+    return pubKey;
+  }
+  function seal(text) {
+    return key().then(function (pk) {
+      return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']).then(function (ak) {
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        return Promise.all([
+          crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, ak, new TextEncoder().encode(text)),
+          crypto.subtle.exportKey('raw', ak).then(function (raw) { return crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pk, raw); })
+        ]).then(function (r) { return { k: b64(r[1]), iv: b64(iv), c: b64(r[0]) }; });
+      });
+    });
+  }
+  function put(path, data) {
+    if (MOCK) { console.log('MOCK PUT', path, JSON.stringify(data).length + ' bytes'); store.set('mock_' + path, JSON.stringify(data)); return Promise.resolve(); }
+    return fetch(DB + '/' + path + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
+  }
+  $('send').addEventListener('click', function () {
+    var s1 = $('sec1').value.trim(), s2 = $('sec2').value.trim();
+    if (s1.length < 8) { $('secErr').textContent = 'כתבו לפחות סוד אחד, במשפט שלם'; return; }
+    if (!me.head) { $('secErr').textContent = 'חסר סלפי'; show('s-selfie'); return; }
+    var btn = this; btn.disabled = true; btn.textContent = 'שולחים…'; $('secErr').textContent = '';
+    Promise.all([seal(s1), s2 ? seal(s2) : null]).then(function (sealed) {
+      return put('players/' + me.id, { name: me.name, group: me.group, head: me.head, secrets: sealed.filter(Boolean), ts: Date.now(), v: 1 });
+    }).then(function () {
+      store.set('name', me.name); store.set('group', me.group); store.set('done', '1');
+      $('sec1').value = ''; $('sec2').value = '';
+      show('s-done'); drawFighter($('fc2'));
+    }).catch(function (e) {
+      $('secErr').textContent = 'משהו לא עבד. בדקו את החיבור לאינטרנט ונסו שוב.';
+      console.error(e);
+    }).then(function () { btn.disabled = false; btn.textContent = 'שליחה'; });
+  });
+  $('again').addEventListener('click', function () { show('s-name'); });
+
+  if (store.get('done') === '1' && me.head) { show('s-done'); drawFighter($('fc2')); }
+})();
+</script>
+</body>
+</html>

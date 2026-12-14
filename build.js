@@ -1143,5 +1143,14 @@ if (typeof module !== 'undefined' && typeof require === 'function' && require.ma
     fs.mkdirSync(path.join(out, 'media'), { recursive: true });
     fs.copyFileSync(path.join(media, f), path.join(out, 'media', f));
   });
+  /* the birthday game's join page (asaft.video/party), copied as is from party/ */
+  (function copyDir(src, dst) {
+    if (!fs.existsSync(src)) return;
+    fs.mkdirSync(dst, { recursive: true });
+    fs.readdirSync(src, { withFileTypes: true }).forEach(function (e) {
+      var s = path.join(src, e.name), d = path.join(dst, e.name);
+      if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
+    });
+  })(path.join(__dirname, 'party'), path.join(out, 'party'));
   console.log(Object.keys(files).map(function (p) { return p + ' ' + Buffer.byteLength(files[p]); }).join('\n'));
 }
