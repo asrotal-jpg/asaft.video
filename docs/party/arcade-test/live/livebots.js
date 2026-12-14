@@ -28,6 +28,7 @@
   function stopLoops() { loops.forEach(clearInterval); loops = []; }
 
   function enroll() {
+    db.get('players').then(function (ps) { Object.keys(ps || {}).forEach(function (id) { if (ps[id] && ps[id].bot && !bots.some(function (b) { return b.id === id; })) db.del('players/' + id).catch(function () {}); }); }).catch(function () {});
     return Promise.all(bots.map(function (b) { return put('players/' + b.id, { name: b.name, group: b.group, head: b.head, ts: Date.now(), v: 2, bot: 1 }); }));
   }
   function start() {
