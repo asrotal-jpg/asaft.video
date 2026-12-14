@@ -2185,12 +2185,25 @@
     }
     ctx.restore();
   }
+  /* every player gets a ship colour of their own (shown on their phone too); after 16 the colours come back striped */
+  var SHIP_COLS = [['#FF2E4D', 'אדומה'], ['#29ADFF', 'כחולה'], ['#39FF14', 'ירוקה'], ['#FF77A8', 'ורודה'], ['#FF8A3D', 'כתומה'], ['#B26BFF', 'סגולה'], ['#00E5D4', 'טורקיז'], ['#FFFFFF', 'לבנה'],
+    ['#A0522D', 'חומה'], ['#1D4EFF', 'כחולה כהה'], ['#FF00FF', 'פוקסיה'], ['#C8FF00', 'ליים'], ['#9AA0A6', 'אפורה'], ['#7FDBFF', 'תכלת'], ['#F5D0A9', 'בז׳'], ['#008751', 'ירוקה כהה']];
+  function shipCols(ids) {
+    var o = {}, j = 0;
+    ids.forEach(function (p) {
+      if (isHost(p)) { o[p] = ['#FFD23F', 'הזהובה עם הכתר', 0]; return; }
+      var c = SHIP_COLS[j % 16], st = Math.floor(j / 16) % 2; j++;
+      o[p] = [c[0], c[1] + (st ? ' עם פסים' : ''), st];
+    });
+    return o;
+  }
   function miniShip(p, x, y, t, a) {
-    var tm = G.teams[p], col = TC[tm] ? TC[tm][0] : isHost(p) ? '#FFD23F' : '#FF77A8';
+    var sc = SP && SP.cols && SP.cols[p], tm = G.teams[p], col = sc ? sc[0] : TC[tm] ? TC[tm][0] : isHost(p) ? '#FFD23F' : '#FF77A8';
     ctx.save(); ctx.globalAlpha = a == null ? 1 : a; ctx.translate(Math.round(x), Math.round(y));
     ctx.fillStyle = Math.floor(t / 70) % 2 ? '#FFD23F' : '#FF8A3D'; ctx.fillRect(-7, 16, 4, 5); ctx.fillRect(3, 16, 4, 5);
     ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(18, 16); ctx.lineTo(0, 9); ctx.lineTo(-18, 16); ctx.closePath();
     ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+    if (sc && sc[2]) { ctx.save(); ctx.clip(); ctx.fillStyle = '#000'; for (var q = -20; q < 20; q += 7) ctx.fillRect(-20, q, 40, 3); ctx.restore(); }
     ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fillStyle = '#BFEFFF'; ctx.fill(); ctx.stroke();
     ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.clip(); shipFace(p, 0, 1, 19); ctx.restore();
     if (isHost(p) && A.crown) ctx.drawImage(A.crown, -9, -32, 18, 12);
@@ -2276,14 +2289,29 @@
     },
     draw: function (t) {
       var e = t - t0, self = this;
-      spaceBg(t, 0);
-      /* the wormhole: rings rushing out of the centre */
+      /* the wormhole tears open in the middle of the arcade room and grows until space is all there is */
       var cx = W / 2, cy = H / 2 - 10, fade = clamp(1 - (e - 3000) / 1200, 0, 1);
+      var hk = clamp(e / 2700, 0, 1), hr = 6 + hk * hk * 620, wob = 1 + Math.sin(t / 90) * 0.04;
+      if (e < 2800) {
+        bg('bg_room', 0.35 + hk * 0.3);
+        ctx.save(); ctx.translate(Math.round(Math.sin(t / 23) * 3 * hk), 0);
+        ctx.beginPath(); ctx.ellipse(cx, cy, hr * wob, hr * 0.62 / wob, t / 700, 0, Math.PI * 2); ctx.clip();
+        spaceBg(t, 0);
+      } else spaceBg(t, 0);
       if (fade > 0) {
         for (var r = 0; r < 14; r++) {
           var ph = ((e / 900 + r / 14) % 1), rad = ph * ph * 520;
           ctx.strokeStyle = r % 2 ? 'rgba(255,43,214,' + fade + ')' : 'rgba(41,173,255,' + fade + ')'; ctx.lineWidth = 2 + ph * 10;
           ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * 0.62, e / 1500 + r, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (e < 2800) {
+          ctx.restore();
+          /* the torn rim */
+          for (var g = 0; g < 3; g++) {
+            ctx.strokeStyle = ['#FF2BD6', '#29ADFF', '#FFFFFF'][g]; ctx.lineWidth = 6 - g * 2;
+            ctx.beginPath(); ctx.ellipse(cx, cy, hr * wob + g * 3, hr * 0.62 / wob + g * 2, t / 700, 0, Math.PI * 2); ctx.stroke();
+          }
+          for (var sp = 0; sp < 18; sp++) { var aa = sp * 0.35 + t / 300, rr = hr * (1.05 + ((sp * 37 + Math.floor(t / 60)) % 10) / 40); ctx.fillStyle = sp % 2 ? '#FF2BD6' : '#29ADFF'; ctx.fillRect(Math.round(cx + Math.cos(aa) * rr), Math.round(cy + Math.sin(aa) * rr * 0.62), 4, 4); }
         }
         this.ids.forEach(function (p, i) {
           var k = clamp((e - i * 90) / 2400, 0, 1), a = i * 2.4 + k * 6, rad = (1 - k) * 330;
@@ -2402,7 +2430,8 @@
       var n = this.ids.length;
       this.ids.forEach(function (p, i) { self.ships[p] = { x: 40 + (W - 80) * (i + 0.5) / n, y: 380 - (i % 3) * 14, vx: 0, vy: 0, ghost: 0, fire: now() + Math.random() * 600, hits: 0, got: 0 }; });
       this.hp0 = this.hp = Math.max(40, n * 34); this.nextEgg = now() + 1500;
-      G.phase = 'space_dodge'; pub({ spid: SP.id, jid: this.jid, mode: 'own', secs: s, ends: Date.now() + s * 1000 });
+      SP.cols = shipCols(this.ids); var pc = {}; Object.keys(SP.cols).forEach(function (p) { pc[p] = SP.cols[p].slice(0, 2); });
+      G.phase = 'space_dodge'; pub({ spid: SP.id, jid: this.jid, mode: 'own', secs: s, ends: Date.now() + s * 1000, cols: pc });
       if (DEMO) demoLoop('space_dodge', 500, function () { self.ids.forEach(function (p) { if (Math.random() < 0.4) { SP.joy[p] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round((Math.random() * 2 - 1) * 4) / 4]; SP.joyT[p] = now(); } }); });
     },
     draw: function (t) {
@@ -2452,6 +2481,11 @@
       ctx.fillStyle = '#FFE14A'; this.shots.forEach(function (s) { ctx.fillRect(Math.round(s.x) - 2, Math.round(s.y) - 7, 4, 10); });
       this.eggs.forEach(function (g) { egg(g.x, g.y); });
       this.ids.forEach(function (p) { var sh = self.ships[p]; if (sh) miniShip(p, sh.x, sh.y, t, t < sh.ghost ? 0.35 + 0.2 * (Math.floor(t / 100) % 2) : 1); });
+      if (t - t0 < 5000) {
+        ctx.save(); ctx.font = '700 11px Rubik, sans-serif'; ctx.textAlign = 'center'; ctx.direction = 'rtl';
+        this.ids.forEach(function (p) { var sh = self.ships[p]; if (!sh) return; var c = SP.cols[p] ? SP.cols[p][0] : '#FFF'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(nm(p), sh.x, sh.y + 34); ctx.fillStyle = c; ctx.fillText(nm(p), sh.x, sh.y + 34); });
+        ctx.restore();
+      }
       boomFx(this.fx, t);
       ctx.restore();
       bar(200, 10, 368, this.hp / this.hp0, '#FF2E4D');
@@ -2534,7 +2568,7 @@
       var self = this;
       for (var i = 0; i < 9; i++) at(i * 260, function () { SFX.sBoom(); shake = now(); self.fx.push({ x: W / 2 - 80 + Math.random() * 160, y: 170 + Math.random() * 180, t: now(), s: Math.random() * 6 }); });
       at(2600, function () { SFX.sWin(); el('atitle', 'הצלתם את העולם!', 'top:40px;font-size:40px;color:#39FF14'); });
-      at(4200, function () { el('atitle', 'מזל טוב אסף!', 'top:370px;font-size:34px;color:#FFE14A'); if (SP.best) sub('הכי הרבה פגיעות בבוס: ' + esc(nm(SP.best)), 96, 'font-size:16px'); });
+      at(4200, function () { if (SP.best) sub('הכי הרבה פגיעות בבוס: ' + esc(nm(SP.best)), 96, 'font-size:16px'); });
     },
     draw: function (t) {
       var e = t - t0;
@@ -2554,9 +2588,51 @@
         for (var d = 0; d < 40; d++) { var x2 = (d * 97 + t / 6 * (1 + d % 3)) % W, y2 = (d * 53 + t / 4 * (1 + d % 2)) % H; ctx.fillStyle = ['#FF2E4D', '#FFD23F', '#29ADFF', '#39FF14', '#FF77A8'][d % 5]; ctx.fillRect(x2 | 0, y2 | 0, 6, 6); }
       }
     },
-    next: function () { if (events.length) return; endGame('space', 'המשחק הסודי: הצלתם את העולם מאסף החייזר!'); }
+    next: function () { if (events.length) return; spEnd(); }
   };
-  SELF_HOLD.space_win = 16000; SELF_HOLD.space_brief = 9000;
+  function spEnd() {
+    stopListen(); AR.played.space = (AR.played.space || 0) + 1; AR.games++; AR.last = 'המשחק הסודי: הצלתם את העולם מאסף החייזר!'; AR.game = null; AR.over = 1; G.shown = null; save();
+    go('space_board');
+  }
+  /* ---------- 6. the final table, in space. The evening ends here: no way back to the arcade ---------- */
+  S.space_board = {
+    hold: 99999,
+    enter: function () {
+      G.phase = 'board'; AR.game = null; AR.over = 1; save();
+      spMusic();
+      var r = this.rank = rankAll();
+      pub({ rank: r.slice(0, 60), last: '', fin: 1 });
+      el('atitle', 'הטבלה הסופית', 'top:14px;font-size:30px;color:#39FF14');
+      var cols = MF.podium.cols, px = 164, py = 292;
+      [0, 1, 2].forEach(function (i) {
+        var p = r[i]; if (!p) return;
+        var c = cols[i], cx = px + c[0] * 2 + c[2], top = py + c[1] * 2;
+        el('tag', esc(nm(p)) + '<br><span style="color:#FFE14A">' + (AR.ps[p] || 0) + '</span>', 'left:' + (cx - 40) + 'px;top:' + (top - 146) + 'px;font-size:13px;line-height:1.2');
+      });
+      r.slice(3, 15).forEach(function (p, j) {
+        var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : W - 44;
+        el('brow', (j + 4) + '. ' + esc(nm(p)) + ' · <b dir="ltr">' + (AR.ps[p] || 0) + '</b>', 'top:' + (y + 6) + 'px;left:' + (left ? x + 34 : x - 152) + 'px;text-align:' + (left ? 'left' : 'right'));
+      });
+      SFX.win();
+    },
+    draw: function (t) {
+      spaceBg(t, 0.3);
+      for (var d = 0; d < 24; d++) { var x2 = (d * 97 + t / 9 * (1 + d % 3)) % W, y2 = (d * 53 + t / 7 * (1 + d % 2)) % H; ctx.fillStyle = ['#FF2E4D', '#FFD23F', '#29ADFF', '#39FF14', '#FF77A8'][d % 5]; ctx.fillRect(x2 | 0, y2 | 0, 5, 5); }
+      var r = this.rank, cols = MF.podium.cols, px = 164, py = 292;
+      spr('podium', px, py, { s: 2 });
+      [0, 1, 2].forEach(function (i) {
+        var p = r[i]; if (!p) return;
+        var c = cols[i], cx = px + c[0] * 2 + c[2], top = py + c[1] * 2;
+        drawMini(p, 'white', 'guard', cx, top - (Math.floor(t / 380 + i) % 2) * 2);
+      });
+      r.slice(3, 15).forEach(function (p, j) { var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : W - 44; head(p, x + 16, y + 30, 28); });
+    },
+    next: function () {}
+  };
+  /* a TV that reloads after the end comes back to the final table */
+  var _bEnter = S.board.enter;
+  S.board.enter = function () { if (AR.over) { setTimeout(function () { if (curName === 'board') go('space_board'); }, 0); return; } _bEnter.call(this); };
+  SELF_HOLD.space_win = 16000; SELF_HOLD.space_brief = 9000; SELF_HOLD.space_board = 99999999;
   var _hostCmd = hostCmd;
   hostCmd = function (c) {
     if (c === 'boom' && SP && SP.boomTry) SP.boomTry();

@@ -313,7 +313,7 @@
     var t = team(), w = G.winner, f = G.fin;
     sfx('end', function (a) { if (w === 'team' && t === f) a.win(); else a.power(); });
     html(badge(t) + (w === 'team' ? '<p class="big">' + TNAME[f] + ' ניצחו את הבוס!</p>' + (t === f ? '<p class="huge">🏆</p>' : '') : '<p class="big">הבוס נשאר אלוף!</p><p class="huge">👑</p>') +
-      '<div class="panel c"><p>תודה ששיחקתם! יום הולדת שמח לאסף 🎂</p></div>');
+      '<p class="small">חוזרים לארקייד…</p>');
   }
 
   /* ---------- the arcade games on the phone ---------- */
@@ -467,6 +467,7 @@
     var st = document.createElement('style');
     st.textContent = '.spglitch{animation:spg .18s steps(2) infinite;position:relative}' +
       '@keyframes spg{0%{transform:translate(3px,-2px);filter:hue-rotate(90deg)}50%{transform:translate(-4px,2px);filter:invert(1)}100%{transform:translate(2px,3px)}}' +
+      '.spsw{display:inline-block;width:26px;height:26px;vertical-align:middle;clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}' +
       '.sperr{font:800 28px monospace;color:#39FF14;text-shadow:3px 0 #FF2BD6,-3px 0 #29ADFF}' +
       '.spflash{position:fixed;inset:0;background:#fff;pointer-events:none;z-index:99;animation:spf .9s ease-out forwards}@keyframes spf{from{opacity:.9}to{opacity:0}}' +
       '.joy{position:relative;width:min(78vw,300px);height:min(78vw,300px);margin:10px auto;border-radius:50%;background:radial-gradient(circle,#2A2440 55%,#1A1530);border:4px solid #000;box-shadow:0 0 0 3px #29ADFF;touch-action:none}' +
@@ -482,8 +483,10 @@
   function liveJoy(k) {
     spaceCss();
     var jid = G.jid, own = G.mode === 'own', cur = [0, 0], sent = null, seq = 0, lastSend = 0;
+    var mc = own && G.cols && toArr(G.cols[me.id]), cs = mc && mc[0] ? ' style="border-color:' + esc(mc[0]) + '"' : '', ks = mc && mc[0] ? ' style="background:' + esc(mc[0]) + '"' : '';
     html('<div class="gbar"><p class="ask">' + (own ? 'החללית שלך' : 'כולם מנווטים ביחד') + '</p><div class="timer" id="at"></div></div>' +
-      '<div class="joy" id="joy"><i id="knob"></i></div>' +
+      (mc && mc[0] ? '<p class="big"><span class="spsw" style="background:' + esc(mc[0]) + '"></span> החללית ה' + esc(mc[1] || '') + '</p>' : '') +
+      '<div class="joy" id="joy"' + cs + '><i id="knob"' + ks + '></i></div>' +
       '<p class="small">' + (own ? 'גוררים לכל כיוון. מתחמקים מהביצים הירוקות, והחללית יורה לבד.' : 'גוררים לכיוון שהחללית צריכה לזוז. החללית כבדה, אז תזיזו מוקדם.') + '</p>');
     var pad = $('joy'), knob = $('knob'), down = false;
     function setFrom(ev) {
@@ -562,7 +565,7 @@
     else if (ph === 'menu_pick') { sfx('pick|' + G.seq, function (a) { a.coin(); }); html('<p class="small">המשחק הבא</p><p class="big">' + esc(G.he || '') + '</p>' + look()); }
     else if (ph === 'board') {
       var r = toArr(G.rank), i = r.indexOf(me.id);
-      html('<p class="big">טבלת הערב</p>' + (G.last ? '<p class="small">' + esc(G.last) + '</p>' : '') +
+      html('<p class="big">' + (G.fin ? 'הטבלה הסופית' : 'טבלת הערב') + '</p>' + (G.fin ? '<p class="small">תודה ששיחקתם!</p>' : G.last ? '<p class="small">' + esc(G.last) + '</p>' : '') +
         '<div class="pts plus" dir="ltr">' + myPts() + '</div><p>' + (i >= 0 ? 'אתם במקום ' + (i + 1) + ' מתוך ' + r.length : '') + '</p>' + look());
     }
     else if (ph === 'sumo_vs') {
