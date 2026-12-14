@@ -2564,7 +2564,7 @@
     else _hostCmd(c);
   };
   /* demo only: X jumps straight to the secret finale, to try it without playing every game first */
-  if (DEMO) window.addEventListener('keydown', function (e) { if ((e.key === 'x' || e.key === 'X') && !e.metaKey && !e.ctrlKey && !/^space/.test(curName) && curName !== 'boot') go('space_glitch'); });
+  if (DEMO || /arcade-test/.test(location.pathname)) window.addEventListener('keydown', function (e) { if ((e.code === 'KeyX' || /^[xXס]$/.test(e.key)) && !e.metaKey && !e.ctrlKey && !/^space/.test(curName) && curName !== 'boot') go('space_glitch'); });
 
   /* ============================================================ demo mode (no phones, no server) */
   function fakeDb() {
