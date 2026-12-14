@@ -612,7 +612,7 @@
     document.head.appendChild(st);
   }
   function snLeft() { if (snT.seq !== G.seq) snT = { seq: G.seq, t: Date.now(), d: (G.ends || 0) - (G.at || 0) }; return Math.max(0, Math.ceil((snT.d - (Date.now() - snT.t)) / 1000)); }
-  function snTimer() { var e = $('at'); if (!e) return; var l = G.paused ? null : snLeft(); e.textContent = l == null ? '⏸' : l; e.classList.toggle('hot', l != null && l <= 3); }
+  function snTimer() { var e = $('at'); if (!e) return; if (!G.ends) { e.textContent = ''; return; } var l = G.paused ? null : snLeft(); e.textContent = l == null ? '⏸' : l; e.classList.toggle('hot', l != null && l <= 3); }
   /* 1. escape: you see the lab from your bed. rub or tap the screen to loosen the straps; freeze when he looks. */
   function liveEscape(k) {
     sonCss();
@@ -687,7 +687,7 @@
       $('px').style.display = isShut ? 'block' : 'none';
       var b = $('shut'); b.disabled = cd; b.textContent = isShut ? Math.ceil((u - t) / 1000) : cd ? '...' : 'לסגור';
       var e = $('strip');
-      if (isShut) { e.className = 'snstrip red'; $('sm').textContent = 'סגור!'; $('ss').textContent = 'הדלת נפתחת שוב בעוד ' + Math.ceil((u - t) / 1000); }
+      if (isShut) { e.className = 'snstrip red'; $('sm').textContent = 'סגור!'; $('ss').textContent = 'נפתחת שוב בעוד ' + Math.ceil((u - t) / 1000); }
       else if (d === 0) { e.className = 'snstrip red'; $('sm').textContent = 'הוא רץ אליך!'; $('ss').textContent = 'סגרו עכשיו!'; }
       else if (d != null && d <= 2) { e.className = 'snstrip yel'; $('sm').textContent = 'הוא מתקרב...'; $('ss').textContent = 'עוד רגע לסגור'; }
       else { e.className = 'snstrip'; $('sm').textContent = 'המסדרון שלך ריק'; $('ss').textContent = cd ? 'הדלת נטענת...' : 'כשהוא רץ אליך, סוגרים!'; }

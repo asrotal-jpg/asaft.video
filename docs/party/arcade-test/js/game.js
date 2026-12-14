@@ -2992,7 +2992,7 @@
       this.own = {}; this.edges.forEach(function (e, k) { e.i = k; e.o = self.ids.length ? self.ids[k % self.ids.length] : null; e.cu = 0; e.cd = 0; if (e.o) (self.own[e.o] = self.own[e.o] || []).push(k); });
       this.son = C * R - 1; this.prev = -1; this.from = this.son; this.moveT = now(); this.nextMove = now() + 2200; this.credit = {}; this.stuckT = 0; this.caught = false; this.lastTs = {};
       snOff(); snListen('door/' + this.lid, function (v) { v = v || {}; Object.keys(v).forEach(function (p) { var a = toArr(v[p]); if (a[1] && a[1] !== self.lastTs[p]) { self.lastTs[p] = a[1]; self.press(p, +a[0]); } }); });
-      G.phase = 'son_lock'; this.ext = { snid: SN.id, lid: this.lid, own: this.own, near: [], secs: s, ends: Date.now() + s * 1000 };
+      this.t0 = now(); G.phase = 'son_lock'; this.ext = { snid: SN.id, lid: this.lid, own: this.own, near: {}, secs: 0, ends: 0 };
       pub(this.ext); this.pubNear();
       snMusic('lockup');
       if (DEMO) demoLoop('son_lock', 900, function () { var p = self.ids[Math.floor(Math.random() * self.ids.length)], o = self.own[p]; if (o && o.length) self.press(p, o[Math.floor(Math.random() * o.length)]); });
@@ -3000,7 +3000,7 @@
     press: function (p, i) {
       var e = this.edges[i], t = now(); if (!e || e.o !== p || this.done) return;
       if (t < e.cu || t < e.cd) return;
-      e.cu = t + 5000; e.cd = t + 7000; SFX.clunk();
+      var hold = 5000 + Math.min(4000, Math.max(0, (t - this.t0) / 1000 - 30) * 120); e.cu = t + hold; e.cd = t + hold + 2000; SFX.clunk();
     },
     open: function (e) { return now() >= e.cu; },
     adj: function (u) { return this.edges.filter(function (e) { return e.a === u || e.b === u; }); },
@@ -3020,23 +3020,25 @@
       this.ext = Object.assign({}, this.ext, { near: near }); pub(this.ext);
     },
     step: function () {
-      var self = this, u = this.son, cand = [], d0 = this.dist(u);
+      var self = this, u = this.son, cand = [], d0 = this.dist(u), f = this.tired();
       this.adj(u).forEach(function (e) {
         var v = e.a === u ? e.b : e.a;
         if (!self.open(e)) { if (e.o) self.credit[e.o] = (self.credit[e.o] || 0) + 1; return; }
-        var w = self.dist(v) > d0 ? 2 : self.dist(v) === d0 ? 1 : 0.6;
+        var w = self.dist(v) > d0 ? 2 * (1 - f) + 0.3 * f : self.dist(v) === d0 ? 1 : 0.6 * (1 - f) + 2.6 * f;
         if (v === self.prev) w *= 0.25;
         cand.push({ v: v, w: w });
       });
-      if (u === 0) cand.push({ v: -1, w: 0.15 });
+      if (u === 0) cand.push({ v: -1, w: 0.15 + 3 * f });
       if (!cand.length) { this.stuckT = now(); SFX.rattle(); this.nextMove = now() + 700; return; }
       var tot = cand.reduce(function (a, c) { return a + c.w; }, 0), x = Math.random() * tot, pick = cand[0];
       for (var i = 0; i < cand.length; i++) { x -= cand[i].w; if (x <= 0) { pick = cand[i]; break; } }
       this.from = u; this.prev = u; this.moveT = now();
       if (pick.v === -1) { this.caught = true; this.son = -1; this.endAt = now() + 1600; SFX.sWin(); return; }
-      this.son = pick.v; this.nextMove = now() + 1100;
+      this.son = pick.v; this.nextMove = now() + 1100 + f * 500;
       this.pubNear();
     },
+    /* no time limit: after 40 seconds he tires and drifts toward the cell, so it never drags on */
+    tired: function () { return clamp(((now() - this.t0) / 1000 - 40) / 40, 0, 1); },
     pos: function (u) { return u === -1 ? this.cell : this.nodes[u]; },
     draw: function (t) {
       var self = this;
@@ -3072,9 +3074,9 @@
       ctx.fillStyle = '#C2C3C7'; for (var bx = cx - 52; bx < cx + 40; bx += 12) ctx.fillRect(bx, cy - 46, 3, 92);
       ctx.fillStyle = '#000'; for (var bx2 = cx - 49; bx2 < cx + 40; bx2 += 12) ctx.fillRect(bx2, cy - 46, 1, 92);
       if (!this.ttl) this.ttl = el('atitle', 'שלב 2: לכלוא את הבן', 'top:10px;font-size:28px;left:120px;right:120px;color:#FF77A8');
-      snTxt('אדום = דלת סגורה. הוא בורח רק לאן שפתוח', 100, H - 30, 13, '#FFF4E0', 'center', 700);
-      var left = timerTick(this); timerNum(left);
-      if (!this.paused && (left <= 0 || (this.endAt && t > this.endAt))) this.finish();
+      snTxt('אדום = דלת סגורה', this.cell.x - 8, this.cell.y + 70, 13, '#FFF4E0', 'center', 700); snTxt('הוא בורח רק לאן שפתוח', this.cell.x - 8, this.cell.y + 88, 13, '#FFF4E0', 'center', 700);
+      if (this.tired() > 0 && !this.caught) snTxt('הבן מתעייף...', W - 90, 30, 16, '#FFD23F');
+      if (!this.paused && this.endAt && t > this.endAt) this.finish();
     },
     over: function () {
       snOff(); var ids = presentIds();
