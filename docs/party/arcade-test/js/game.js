@@ -2112,6 +2112,7 @@
     stage.appendChild(help);
   }
   addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     var k = e.key.toLowerCase();
     if (k === ' ' || k === 'enter' || k === 'arrowleft' || k === 'pagedown') { e.preventDefault(); next(); }
     else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {}); }
