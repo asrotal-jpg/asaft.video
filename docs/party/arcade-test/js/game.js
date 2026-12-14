@@ -2079,9 +2079,13 @@
       }, 500 + Math.random() * 7000);
     });
   }
-  function autoStep(t) {
+  /* the evening runs by itself: every screen that isn't a countdown moves on after a short pause.
+     Boot and the lobby wait for Asaf (space or his phone). ?manual turns this off. */
+  var SELF = !Q.has('manual'), SELF_WAIT = { boot: 1, lobby: 1 }, SELF_HOLD = { drink_rev: 9000, end: 9000, scores: 7000, board: 7000, reveal: 6000, freveal: 6000 };
+  function autoStep(t, self) {
     if (!cur || cur.timed || help) return;
-    var hold = cur.hold || 3200;
+    if (self && SELF_WAIT[curName]) return;
+    var hold = self ? Math.max(cur.hold || 0, SELF_HOLD[curName] || 5000) : cur.hold || 3200;
     if (events.length || t - t0 < hold || t - autoStep.at < hold) return;
     autoStep.at = t; next();
   }
@@ -2181,7 +2185,7 @@
     ctx.clearRect(0, 0, W, H);
     runEvents(t);
     if (cur && cur.draw) cur.draw(t);
-    if (AUTO) autoStep(t);
+    if (AUTO) autoStep(t); else if (SELF && !DEMO) autoStep(t, true);
     requestAnimationFrame(frame);
   }
   var fontsReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 19px Rubik'), document.fonts.load('800 24px Rubik')]).catch(function () {}) : Promise.resolve();
