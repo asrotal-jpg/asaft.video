@@ -263,7 +263,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   $('mOk').addEventListener('click', function () { $('modal').classList.add('hide'); });
   /* title screen: one tap anywhere opens the welcome text (and, in sfx.js, starts the music) */
   function enter() {
-    var w = $('s-welcome'); if (!w.classList.contains('gate')) return;
+    var w = $('s-welcome'); if (!w.classList.contains('gate') || !w.classList.contains('on')) return;
     w.classList.remove('gate'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = '';
     if (window.SFAUDIO) SFAUDIO.coin();
   }
