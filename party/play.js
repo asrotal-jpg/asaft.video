@@ -62,12 +62,11 @@
   document.addEventListener('click', function () { if (on) keepAwake(); });
 
   /* ---------- joining at the party ---------- */
-  window.SFPLAY = { active: function () { return on && !BOSS; }, joinNew: joinNew, checkIn: checkIn };
+  window.SFPLAY = { active: function () { return on; }, joinNew: joinNew, checkIn: checkIn };
   var midSignup = ['s-name', 's-selfie', 's-place', 's-preview', 's-secrets'];
   function current() { var s = document.querySelector('.screen.on'); return s ? s.id : ''; }
   function start() {
     if (window.SFAUDIO) SFAUDIO.allowMusic(false);   /* the TV plays the music tonight */
-    if (BOSS) { J.show('s-game'); render(); return; }
     if (midSignup.indexOf(current()) >= 0) return;
     if (store.get('done') === '1' && me.head) {
       api('GET', 'players/' + me.id + '/name').then(function (n) { if (n) checkIn(); else J.show('s-party'); }).catch(function () { checkIn(); });
@@ -76,6 +75,7 @@
   function checkIn() {
     joined = true; last = '';
     api('PUT', 'present/' + me.id, Date.now()).catch(function () { setTimeout(checkIn, 3000); });
+    if (BOSS) api('PUT', 'host/pid', me.id).catch(function () {});
     J.show('s-game'); render(); keepAwake();
   }
   function joinNew() {
@@ -124,21 +124,27 @@
     G = g;
     if (!active(g)) { if (BOSS) render(); return; }
     if (!on) { on = true; start(); }
-    if (G.phase === 'teams') prefetch();
+    if (G.phase === 'teams' || G.phase === 'menu' || G.phase === 'lobby') prefetch();
     render();
   });
-  if (BOSS) { if (window.SFAUDIO) SFAUDIO.allowMusic(false); J.show('s-game'); render(); }
+  if (BOSS) { if (window.SFAUDIO) SFAUDIO.allowMusic(false); start(); }
 
+  var BOSSPH = { final_intro: 1, fvote: 1, freveal: 1 };
   function render() {
-    if (BOSS) return renderBoss();
-    if (!joined || !G) return;
+    if (BOSS && joined) hostBar();
+    if (!joined) return;
+    if (!G || !active(G)) { if (last !== 'wait') { last = 'wait'; aKey = ''; aStop(); html('<div class="panel c"><p class="big">אתם בפנים!</p><p class="small">מחכים שהמשחק ייפתח בטלוויזיה.</p></div>'); } return; }
     var ph = G.phase, t = team();
+    if (hbar) hbar.classList.toggle('hide', !!BOSSPH[ph]);
+    if (BOSS && BOSSPH[ph]) { aKey = ''; aStop(); return renderBoss(); }
     if (ph === 'vote' || (ph === 'fvote' && t && t === G.fin)) {
       var k = 'v|' + G.qid + '|' + t;
       if (k !== last) { last = k; renderVote(); } else updateVote();
       return;
     }
     stopVotes();
+    if (renderArcadeLive()) return;
+    aKey = ''; aStop();
     var key = [ph, G.qid, G.done ? 1 : 0, t, G.seq].join('|');
     if (key === last) return;
     last = key;
@@ -151,12 +157,13 @@
     else if (ph === 'fvote') renderWatch();
     else if (ph === 'freveal') { if (G.done) renderFinalResult(); else { sfx('closed|' + G.qid, function (a) { a.buzz(); }); html(badge(t) + '<p class="big">ההצבעה נסגרה!</p>' + look()); } }
     else if (ph === 'end') renderEnd();
+    else renderArcade(ph);
   }
 
   function renderLobby() {
-    html('<img class="px glogo" src="img/logo.png" alt="SECRET FIGHTER">' +
+    html('<img class="px glogo" src="img/arcade_logo.png" alt="ארקייד המסיבה של אסף">' +
       '<canvas class="px fighter" id="gfc" width="128" height="150"></canvas>' +
-      '<div class="panel c"><p class="big">אתם בפנים, ' + esc(first(me.name)) + '!</p><p class="small">הלוחם/ת שלכם כבר על המסך. כשכולם יגיעו מגרילים קבוצות.</p></div>');
+      '<div class="panel c"><p class="big">אתם על האוטובוס, ' + esc(first(me.name)) + '!</p><p class="small">הפרצוף שלכם כבר על המסך. כשכולם יעלו, יוצאים למסיבה.</p></div>');
     J.drawFighter($('gfc'));
   }
   function mates(t) { return Object.keys(G.teams || {}).filter(function (p) { return G.teams[p] === t; }); }
@@ -164,14 +171,15 @@
     var t = team();
     if (!t) { html('<p class="big">מכניסים אתכם לקבוצה…</p>' + look()); return; }
     sfx('teams|' + t, function (a) { a.coin(); });
-    html('<p class="small">הקבוצה שלכם</p>' + badge(t, true) +
+    html('<p class="small">' + (G.gname ? esc(G.gname) + ': ' : '') + 'הקבוצה שלכם</p>' + badge(t, true) +
       '<div class="mates">' + mates(t).map(function (p) { return '<div class="mate"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></div>'; }).join('') + '</div>' +
       '<div class="panel c"><p class="small">בכל סיבוב תצביעו כל אחד בטלפון שלו. התשובה של הקבוצה היא מה שרוב הקבוצה בחרה, אז כדאי לדבר ביניכם.</p></div>');
   }
   function renderIntro() {
     var r = G.round;
+    if (r === 1 || r === 2) secretPop();
     html(badge(team()) +
-      (r === 2 ? '<p class="big">סבב 2: המיקסר</p><div class="panel c"><p>בכל סיפור מעורבבים שני סודות של שני אנשים. בוחרים שני פרצופים.</p></div>'
+      (r === 2 ? '<p class="big">סבב 2: המיקסר</p><div class="panel c"><p>בכל סיפור מעורבבים שני סודות של שני אנשים. בוחרים שני פרצופים.</p><p class="small">אחד מהם שלכם? לוחצים "זה הסוד שלי!" ובוחרים עם מי הוא מעורבב.</p></div>'
         : '<p class="big">סבב 1: של מי הסוד?</p><div class="panel c"><p>על המסך יופיע סוד. בוחרים בטלפון של מי הוא. צדקתם? הקבוצה מרביצה לסוד.</p></div>') + look());
   }
 
@@ -186,6 +194,7 @@
       '<div class="secret">' + esc(G.text) + '</div>' +
       (own ? '<div class="mine">🤫 ' + (n > 1 ? 'אחד מהסודות כאן הוא שלכם' : 'זה הסוד שלכם') + '. תצביעו כרגיל, שלא יחשדו.</div>' : '') +
       '<p class="ask">' + (fin ? 'הגמר! של מי הסוד?' : n > 1 ? 'שני סודות בסיפור אחד: בחרו שני פרצופים' : 'של מי הסוד? בחרו פרצוף') + '</p>' +
+      (n > 1 && !fin ? '<button class="btn alt meb" id="meb">זה הסוד שלי!</button>' : '') +
       '<div class="grid" id="grid">' + faces.map(function (p) {
         return '<button class="face" data-p="' + esc(p) + '"><i class="cnt"></i><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></button>';
       }).join('') + '</div>' +
@@ -193,10 +202,17 @@
     $('grid').addEventListener('click', function (e) {
       var b = e.target.closest('.face'); if (!b || locked) return;
       var p = b.getAttribute('data-p'), i = mine.indexOf(p);
-      if (i >= 0) mine.splice(i, 1); else { mine.push(p); if (mine.length > n) mine.shift(); }
-      buzz(15); if (window.SFAUDIO) SFAUDIO.select();
-      api('PUT', 'votes/' + G.qid + '/' + me.id, mine.length ? mine : null).catch(function () {});
-      updateVote();
+      if (i >= 0) mine.splice(i, 1); else { mine.push(p); capMine(n); }
+      sendVote();
+    });
+    var meb = $('meb');
+    if (meb) meb.addEventListener('click', function () {
+      if (locked) return;
+      var i = mine.indexOf('__me');
+      if (i >= 0) mine.splice(i, 1);
+      else if (!own) { J.modal('זה לא הסוד שלכם', 'אף אחד מהסודות כאן לא שלכם, אז פשוט בחרו שני פרצופים.'); return; }
+      else { mine.push('__me'); capMine(n); }
+      sendVote();
     });
     if (vQid !== G.qid) {
       if (vSub) vSub.close();
@@ -211,13 +227,20 @@
     clearInterval(tick); tick = setInterval(timer, 250); timer();
     updateVote();
   }
+  function capMine(n) { while (mine.length > n) { var j = mine[0] === '__me' ? 1 : 0; mine.splice(j, 1); } }
+  function sendVote() {
+    buzz(15); if (window.SFAUDIO) SFAUDIO.select();
+    api('PUT', 'votes/' + G.qid + '/' + me.id, mine.length ? mine : null).catch(function () {});
+    updateVote();
+  }
   function updateVote() {
     var t = team(), cnt = {}, vv = Object.assign({}, votes); vv[me.id] = mine;
     Object.keys(vv).forEach(function (p) {
       if (!G || !G.teams || G.teams[p] !== t) return;
       var seen = {};
-      toArr(vv[p]).forEach(function (f) { if (seen[f]) return; seen[f] = 1; cnt[f] = (cnt[f] || 0) + 1; });
+      toArr(vv[p]).map(function (f) { return f === '__me' ? p : f; }).forEach(function (f) { if (seen[f]) return; seen[f] = 1; cnt[f] = (cnt[f] || 0) + 1; });
     });
+    var mb = $('meb'); if (mb) mb.classList.toggle('sel', mine.indexOf('__me') >= 0);
     view.querySelectorAll('#grid .face').forEach(function (b) {
       var p = b.getAttribute('data-p'), c = b.querySelector('.cnt');
       b.classList.toggle('sel', mine.indexOf(p) >= 0);
@@ -285,6 +308,221 @@
     sfx('end', function (a) { if (w === 'team' && t === f) a.win(); else a.power(); });
     html(badge(t) + (w === 'team' ? '<p class="big">' + TNAME[f] + ' ניצחו את הבוס!</p>' + (t === f ? '<p class="huge">🏆</p>' : '') : '<p class="big">הבוס נשאר אלוף!</p><p class="huge">👑</p>') +
       '<div class="panel c"><p>תודה ששיחקתם! יום הולדת שמח לאסף 🎂</p></div>');
+  }
+
+  /* ---------- the arcade games on the phone ---------- */
+  var base = { k: '', t: 0 };           /* when this screen arrived here, so timers don't depend on the phone's clock */
+  function since(k) { if (base.k !== k) base = { k: k, t: Date.now() }; return base.t; }
+  function leftOf(k) {
+    var t0 = since(k), dur = (G.ends || 0) - (G.at || 0);
+    return Math.max(0, Math.ceil((t0 + dur - Date.now()) / 1000));
+  }
+  function isHostId(p) { return !!(G && G.host && p === G.host); }
+  function myPts() { return (G && G.ps && G.ps[me.id]) || 0; }
+  function ptsLine() { return '<p class="small">הנקודות שלך הערב: <b dir="ltr">' + myPts() + '</b></p>'; }
+  function faceBtn(p, cls) { return '<button class="face' + (cls ? ' ' + cls : '') + '" data-p="' + esc(p) + '"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(first(nameOf(p))) + '</span></button>'; }
+  var aTick = null, aKey = '';
+  function aStop() { clearInterval(aTick); aTick = null; }
+  function aTimer(k) {
+    var el = $('at'); if (!el) return 0;
+    var l = G.paused ? null : leftOf(k);
+    el.textContent = l == null ? '⏸' : l; el.classList.toggle('hot', l != null && l <= 3);
+    return l;
+  }
+  var SIDE = { all: 'כולם', host: 'אסף הענק' };
+  function sideName(s) { return SIDE[s] || TNAME[s] || s; }
+  function mySide(b) { return toArr(b.A).indexOf(me.id) >= 0 ? 'a' : toArr(b.B).indexOf(me.id) >= 0 ? 'b' : null; }
+
+  /* screens with a button to press: drawn once per round, then only updated */
+  function renderArcadeLive() {
+    var ph = G.phase, id = ph === 'menu' ? G.mqid : ph === 'sumo_go' ? G.bout && G.bout.id : ph === 'whack_go' ? G.wid : ph === 'half_go' ? G.hid : ph === 'drink_go' ? G.did : null;
+    if (!id) return false;
+    var k = ph + '|' + id;
+    if (k === aKey) return true;
+    aKey = k; last = ''; aStop();
+    if (ph === 'menu') liveMenu(k);
+    else if (ph === 'sumo_go') liveSumo(k);
+    else if (ph === 'whack_go') liveWhack(k);
+    else if (ph === 'half_go') liveHalf(k);
+    else if (ph === 'drink_go') liveDrink(k);
+    return true;
+  }
+  function liveMenu(k) {
+    var pick = null, qid = G.mqid;
+    html('<div class="gbar"><p class="ask">מה משחקים עכשיו?</p><div class="timer" id="at"></div></div>' +
+      '<div class="glist" id="gl">' + toArr(G.games).map(function (g) {
+        return '<button class="gbtn" data-k="' + esc(g.k) + '"' + (g.off ? ' disabled' : '') + '>' + esc(g.he) +
+          (g.off ? '<small>' + (g.k === 'sf' ? 'כבר שיחקנו' : '') + '</small>' : g.n ? '<small>שיחקנו ×' + g.n + '</small>' : '') + '</button>';
+      }).join('') + '</div><p class="small">הכי הרבה קולות מנצח. אפשר להחליף עד שנגמר הזמן.</p>');
+    $('gl').addEventListener('click', function (e) {
+      var b = e.target.closest('.gbtn'); if (!b || b.disabled) return;
+      pick = b.getAttribute('data-k'); buzz(15); if (window.SFAUDIO) SFAUDIO.select();
+      view.querySelectorAll('.gbtn').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      api('PUT', 'votes/' + qid + '/' + me.id, pick).catch(function () {});
+    });
+    aTick = setInterval(function () { aTimer(k); }, 250); aTimer(k);
+  }
+  function liveSumo(k) {
+    var b = G.bout || {}, side = mySide(b), n = 0, sent = -1, bid = b.id;
+    if (!side) {
+      html('<p class="big">' + esc(sideName(b.a)) + ' נגד ' + esc(sideName(b.b)) + '</p><p class="huge">🤼</p><p class="small">הפעם אתם צופים. צעקו עידוד!</p>' + look());
+      return;
+    }
+    var mine = side === 'a' ? b.a : b.b, other = side === 'a' ? b.b : b.a;
+    html('<div class="gbar"><p class="ask">' + esc(sideName(mine)) + ' נגד ' + esc(sideName(other)) + '</p><div class="timer" id="at"></div></div>' +
+      '<button class="tap" id="tap">לחץ!<small id="tn">0</small></button><p class="small">לחצו הכי מהר שאפשר. הקצב של כל הצד נספר.</p>');
+    var tap = $('tap');
+    var hit = function (e) { if (e && e.preventDefault) e.preventDefault(); if (aTimer(k) === 0) return; n++; $('tn').textContent = n; tap.classList.add('dn'); setTimeout(function () { tap.classList.remove('dn'); }, 60); if (n % 4 === 0) buzz(8); };
+    tap.addEventListener('pointerdown', hit);
+    aTick = setInterval(function () {
+      aTimer(k);
+      if (n !== sent) { sent = n; api('PUT', 'taps/' + bid + '/' + me.id, n).catch(function () { sent = -1; }); }
+    }, 250);
+    aTimer(k);
+  }
+  function whackPts(target) {
+    if (isHostId(target) && !isHostId(me.id)) return 50;
+    var t = G.teams || {};
+    return t[me.id] && t[me.id] === t[target] ? -20 : 10;
+  }
+  function liveWhack(k) {
+    var wid = G.wid, faces = toArr(G.faces), sched = toArr(G.sched).map(toArr), start = since(k) + (G.lead || 0);
+    var rec = { p: 0, h: {} }, done = {}, dirty = false, shown = {};
+    faces.forEach(getHead);
+    var cells = ''; for (var c = 0; c < 9; c++) cells += '<button class="hole" data-c="' + c + '"><img class="px" alt=""><i></i></button>';
+    html('<div class="gbar"><p class="ask" id="wsc">0 נקודות</p><div class="timer" id="at"></div></div><div class="wgrid" id="wg">' + cells + '</div>' +
+      '<p class="small">פרצוף מקבוצה אחרת +10 · חבר/ה לקבוצה −20 · אסף +50</p>');
+    var holes = view.querySelectorAll('.hole');
+    function active(c, e) { for (var i = 0; i < sched.length; i++) { var o = sched[i]; if (o[0] === c && e >= o[2] && e <= o[2] + o[3]) return i; } return -1; }
+    function paint() {
+      var e = Date.now() - start;
+      holes.forEach(function (h, c) {
+        var i = active(c, e), im = h.querySelector('img');
+        if (i < 0 || done[i]) { if (shown[c] !== -1) { shown[c] = -1; h.classList.remove('up'); } return; }
+        if (shown[c] === i) return;
+        shown[c] = i; h.classList.add('up'); h.classList.remove('hit');
+        var p = faces[sched[i][1]]; im.src = heads[p] || ''; if (!heads[p]) getHead(p).then(function (x) { if (x && shown[c] === i) im.src = x; });
+      });
+    }
+    $('wg').addEventListener('pointerdown', function (ev) {
+      var h = ev.target.closest('.hole'); if (!h) return; if (ev.preventDefault) ev.preventDefault();
+      var c = +h.getAttribute('data-c'), e = Date.now() - start, i = active(c, e);
+      if (i < 0 || done[i] || aTimer(k) === 0) return;
+      var p = faces[sched[i][1]]; if (p === me.id) return;
+      done[i] = 1; var v = whackPts(p); rec.p += v; rec.h[p] = (rec.h[p] || 0) + 1; dirty = true;
+      h.classList.add('hit'); h.querySelector('i').textContent = (v > 0 ? '+' : '−') + Math.abs(v);
+      buzz(v > 0 ? 25 : [40, 30, 40]); if (window.SFAUDIO) (v > 0 ? SFAUDIO.select() : SFAUDIO.buzz());
+      $('wsc').textContent = rec.p + ' נקודות';
+      setTimeout(function () { h.classList.remove('hit'); h.querySelector('i').textContent = ''; shown[c] = null; }, 450);
+    });
+    aTick = setInterval(function () {
+      aTimer(k); paint();
+      if (dirty) { dirty = false; api('PUT', 'whack/' + wid + '/' + me.id, rec).catch(function () { dirty = true; }); }
+    }, 80);
+  }
+  function liveHalf(k) {
+    var hid = G.hid, L = toArr(G.L), R = toArr(G.R), pick = { l: null, r: null };
+    function col(list, side, label) {
+      return '<div class="hcol"><p class="small">' + label + '</p>' + list.map(function (p) { return faceBtn(p).replace('class="face"', 'class="face sm" data-s="' + side + '"'); }).join('') + '</div>';
+    }
+    html('<div class="gbar"><p class="ask">' + (G.asaf ? 'חצי אסף!' : 'מי בתמונה?') + ' ' + G.r + '/' + G.rt + '</p><div class="timer" id="at"></div></div>' +
+      '<p class="small">בוחרים חצי שמאל וחצי ימין. מהר יותר = יותר נקודות.</p>' +
+      '<div class="hcols" id="hc">' + col(L, 'l', G.same ? 'חצי שמאל' : 'חצי שמאל · ירושלים') + col(R, 'r', G.same ? 'חצי ימין' : 'חצי ימין · המרכז') + '</div>');
+    $('hc').addEventListener('click', function (e) {
+      var b = e.target.closest('.face'); if (!b || aTimer(k) === 0) return;
+      var s = b.getAttribute('data-s'); pick[s] = b.getAttribute('data-p'); buzz(15); if (window.SFAUDIO) SFAUDIO.select();
+      view.querySelectorAll('.face[data-s="' + s + '"]').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      if (pick.l && pick.r) api('PUT', 'votes/' + hid + '/' + me.id, { l: pick.l, r: pick.r }).catch(function () {});
+    });
+    aTick = setInterval(function () { aTimer(k); }, 250); aTimer(k);
+  }
+  function liveDrink(k) {
+    var did = G.did, faces = toArr(G.faces).filter(function (p) { return p !== me.id; });
+    html('<div class="gbar"><p class="small">' + (G.bq ? 'שאלת יום ההולדת' : 'שאלה ' + G.qn + ' מתוך ' + G.qt) + '</p><div class="timer" id="at"></div></div>' +
+      '<div class="secret">' + esc(G.text) + '</div><div class="grid" id="dg">' + faces.map(function (p) { return faceBtn(p); }).join('') + '</div>' +
+      '<p class="small">ההצבעה אנונימית. מי שנבחר/ה הכי הרבה שותה.</p>');
+    $('dg').addEventListener('click', function (e) {
+      var b = e.target.closest('.face'); if (!b || aTimer(k) === 0) return;
+      var p = b.getAttribute('data-p'); buzz(15); if (window.SFAUDIO) SFAUDIO.select();
+      view.querySelectorAll('#dg .face').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      api('PUT', 'votes/' + did + '/' + me.id, p).catch(function () {});
+    });
+    aTick = setInterval(function () { aTimer(k); }, 250); aTimer(k);
+  }
+
+  /* screens to look at */
+  function renderArcade(ph) {
+    var b = G.bout || {};
+    if (ph === 'ride') html('<p class="huge">🚌</p><p class="big">יוצאים למסיבה!</p>' + look());
+    else if (ph === 'arrive') html('<p class="huge">🎉</p><p class="big">הגענו!</p>' + look());
+    else if (ph === 'menu_pick') { sfx('pick|' + G.seq, function (a) { a.coin(); }); html('<p class="small">המשחק הבא</p><p class="big">' + esc(G.he || '') + '</p>' + look()); }
+    else if (ph === 'board') {
+      var r = toArr(G.rank), i = r.indexOf(me.id);
+      html('<p class="big">טבלת הערב</p>' + (G.last ? '<p class="small">' + esc(G.last) + '</p>' : '') +
+        '<div class="pts plus" dir="ltr">' + myPts() + '</div><p>' + (i >= 0 ? 'אתם במקום ' + (i + 1) + ' מתוך ' + r.length : '') + '</p>' + look());
+    }
+    else if (ph === 'sumo_vs') {
+      var s = mySide(b);
+      html('<p class="small">' + (b.bonus ? 'בונוס' : b.fin ? 'הגמר' : 'קרב סומו') + '</p><p class="big">' + esc(sideName(b.a)) + ' נגד ' + esc(sideName(b.b)) + '</p>' +
+        (s ? '<div class="panel c"><p class="big">אתם בקרב!</p><p>תתכוננו ללחוץ הכי מהר שאפשר</p></div>' : '<p class="small">הפעם אתם צופים</p>') + look());
+      if (s) buzz([80, 60, 80]);
+    }
+    else if (ph === 'sumo_out') {
+      var s2 = mySide(b), won = s2 && (s2 === 'a' ? b.a : b.b) === G.win;
+      if (s2) sfx('so|' + b.id, function (a) { if (won) a.win(); else a.lose(); });
+      html('<p class="big">' + esc(sideName(G.win)) + ' ניצחו!</p>' + (s2 ? ptsHtml(won ? G.pts : 0) : '') + ptsLine() + look());
+    }
+    else if (ph === 'whack_who') html('<p class="big">הכה את הפרצוף!</p><div class="panel c"><p>פרצופים קופצים מהארגזים, בטלפון ובמסך. מכים עם האצבע, 45 שניות.</p><p>פרצוף מקבוצה אחרת +10<br>חבר/ה לקבוצה −20<br>אסף +50</p></div>' + look());
+    else if (ph === 'whack_end') html('<p class="big">הכי חטפו</p><div class="ofaces">' + toArr(G.top).map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div>' +
+      (G.best ? '<p>מלך/ת הפטיש: <b>' + esc(nameOf(G.best)) + '</b> · ' + G.bestPts + '</p>' : '') + ptsLine() + look());
+    else if (ph === 'half_rev') {
+      var p = (G.pts || {})[me.id] || 0;
+      html('<div class="ofaces"><img class="px" data-h="' + esc(G.a) + '" alt=""><img class="px" data-h="' + esc(G.b) + '" alt=""></div>' +
+        '<p class="big">' + esc(nameOf(G.a)) + ' + ' + esc(nameOf(G.b)) + '</p>' + ((G.a === me.id || G.b === me.id) ? '<p>זה הפרצוף שלכם 😄</p>' : ptsHtml(p)) + look());
+    }
+    else if (ph === 'drink_rev') {
+      var w = toArr(G.win), mineW = w.indexOf(me.id) >= 0;
+      if (!G.done) { html('<div class="secret">' + esc(G.text) + '</div><p class="big">סופרים כוסות…</p>' + look()); return; }
+      if (mineW) { buzz([100, 60, 100]); sfx('dr|' + G.did, function (a) { a.lose(); }); }
+      html('<div class="secret">' + esc(G.text) + '</div>' +
+        (w.length ? '<div class="ofaces">' + w.map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div><p class="big">' + (mineW ? '🍹 זה את/ה! לגימה!' : w.map(function (p) { return esc(nameOf(p)); }).join(' ו') + ' שותים!') + '</p>'
+          : '<p class="big">אף אחד לא נבחר</p>') + look());
+    }
+    else return false;
+    return true;
+  }
+
+  /* the secret game: a word before round 1 and before the mix */
+  var popDone = {};
+  function secretPop() {
+    var k = (G.round || 1) + '|' + (G.qid || G.at || '');
+    if (popDone[G.round]) return; popDone[G.round] = 1;
+    var d = document.createElement('div'); d.className = 'modal'; d.id = 'spop';
+    d.innerHTML = '<div class="panel"><h3>🤫 סוד זה סוד</h3><p>אם עולה סוד שלכם, אל תגלו גם לחברי הקבוצה.</p>' +
+      '<p>הקבוצה שלכם לא מנחשת את הסודות של עצמה, אז זה לא יעזור לה, וזה רק הורס את ההפתעה.</p><p>תצביעו כרגיל, שלא יחשדו.</p>' +
+      '<button class="btn" id="spok">הבנתי</button></div>';
+    document.body.appendChild(d); buzz(60);
+    $('spok').addEventListener('click', function () { d.remove(); });
+  }
+
+  /* Asaf's bar: he plays like everyone, and runs the evening from the top of the screen */
+  var hbar = null;
+  function hostBar() {
+    if (!BOSS) return;
+    if (!hbar) {
+      hbar = document.createElement('div'); hbar.className = 'hostbar'; hbar.id = 'hostbar';
+      hbar.innerHTML = '<span>👑 השלט שלך</span><button class="hb" id="hbNext">הבא ▶</button><button class="hb alt hide" id="hbSkip">דלג</button><button class="hb alt hide" id="hbBq">שאלת יום הולדת</button>';
+      var sec = $('s-game'); sec.insertBefore(hbar, sec.firstChild);
+      $('hbNext').addEventListener('click', function () {
+        if (Date.now() - nextAt < 700) return; nextAt = Date.now(); buzz(30);
+        api('PUT', 'host/next', Date.now()).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); });
+      });
+      var cmd = function (c) { buzz(30); api('PUT', 'host/cmd', { c: c, t: Date.now() }).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); }); };
+      $('hbSkip').addEventListener('click', function () { cmd('skip'); });
+      $('hbBq').addEventListener('click', function () { cmd('bq'); });
+    }
+    var drink = G && G.game === 'drink';
+    $('hbSkip').classList.toggle('hide', !drink); $('hbBq').classList.toggle('hide', !drink);
   }
 
   /* ---------- Asaf's remote (?boss) ---------- */
