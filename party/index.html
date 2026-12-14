@@ -22,7 +22,10 @@ body{min-height:100svh;display:flex;flex-direction:column;
   background-image:radial-gradient(#FFF4E0 1px,transparent 1.5px),radial-gradient(#9FB8FF 1px,transparent 1.5px);
   background-size:46px 46px,71px 71px;background-position:0 0,23px 31px;background-attachment:fixed}
 img.px,canvas.px{image-rendering:pixelated;image-rendering:crisp-edges}
-main{flex:1;width:100%;max-width:460px;margin:0 auto;padding:22px 18px 30px}
+main{flex:1;width:100%;max-width:460px;margin:0 auto;padding:62px 18px 30px}
+.mute{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:7;width:42px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;
+  border:3px solid #000;background:#1E1240;box-shadow:inset 0 -3px 0 #120B2E,0 4px 0 #000;cursor:pointer}
+.mute:active{transform:translateY(3px);box-shadow:inset 0 -2px 0 #120B2E,0 1px 0 #000}
 .screen{display:none;flex-direction:column;align-items:center;gap:18px;text-align:center}
 .screen.on{display:flex;animation:pop .25s steps(3) both}
 @keyframes pop{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
@@ -121,7 +124,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     <label for="fullname">שם פרטי ושם משפחה</label>
     <input type="text" id="fullname" maxlength="40" autocomplete="name" enterkeyhint="next" placeholder="למשל: נועה כהן">
     <label class="gap">מאיפה אתם מכירים את אסף?</label>
-    <div class="row" id="groupAsk"><button class="choice" data-group="bezalel">מבצלאל</button><button class="choice" data-group="home">מהבית</button></div>
+    <div class="row" id="groupAsk"><button class="choice" data-group="bezalel">מירושלים</button><button class="choice" data-group="home">מהמרכז</button></div>
   </div>
   <div class="err" id="nameErr"></div>
   <button class="btn" id="nameNext">הלאה</button>
@@ -202,6 +205,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   <div class="panel"><h3 id="mTitle"></h3><p id="mText"></p><button class="btn" id="mOk">הבנתי</button></div>
 </div>
 
+<script src="sfx.js"></script>
 <script>
 (function () {
   'use strict';
@@ -233,6 +237,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     if (id === 's-selfie') loadSeg();
   }
   function modal(title, text) {
+    if (window.SFAUDIO) SFAUDIO.alert();
     $('mTitle').textContent = title; $('mText').textContent = text;
     $('modal').classList.remove('hide'); $('mOk').focus();
   }
@@ -256,7 +261,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     var words = v.split(' ').filter(function (w) { return w.replace(/[^\p{L}]/gu, '').length >= 2; });
     if (!v) { modal('איך קוראים לכם?', 'כתבו שם פרטי ושם משפחה.'); return; }
     if (words.length < 2) { modal('רגע, חסר שם משפחה', 'כתבו שם פרטי ושם משפחה, כדי שנדע בדיוק מי זה מי.'); return; }
-    if (!me.group) { modal('עוד שאלה קטנה', 'בחרו מאיפה אתם מכירים את אסף: מבצלאל או מהבית.'); return; }
+    if (!me.group) { modal('עוד שאלה קטנה', 'בחרו מאיפה אתם מכירים את אסף: מירושלים או מהמרכז.'); return; }
     me.name = v; $('nameErr').textContent = '';
     show(me.head ? 's-preview' : 's-selfie');
     if (me.head) drawFighter($('fc'));
@@ -468,6 +473,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
       if (!head) { modal('לא מצאנו פנים', 'נסו תמונה אחרת, עם הפנים קדימה ובאור טוב.'); return; }
       me.head = head; store.set('head', me.head);
       show('s-preview'); drawFighter($('fc'));
+      if (window.SFAUDIO) SFAUDIO.power();
     }).catch(function (e) {
       console.error(e); modal('משהו לא עבד', 'נסו שוב, או בחרו תמונה אחרת.');
     }).then(function () { btn.disabled = false; btn.textContent = 'זהו, תעשו ממני לוחם'; });
@@ -509,6 +515,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     }).then(function () {
       store.set('name', me.name); store.set('group', me.group); store.set('done', '1');
       $('sec1').value = ''; $('sec2').value = '';
+      if (window.SFAUDIO) SFAUDIO.win();
       if (window.SFPLAY && SFPLAY.active()) SFPLAY.checkIn(); else { show('s-done'); drawFighter($('fc2')); }
     }).catch(function (e) {
       $('secErr').textContent = 'משהו לא עבד. בדקו את החיבור לאינטרנט ונסו שוב.';

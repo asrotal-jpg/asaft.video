@@ -32,6 +32,8 @@
   function html(s) { view.innerHTML = s; fillHeads(); }
   function badge(t, big) { return t ? '<div class="tbadge' + (big ? ' big' : '') + '" style="background:' + TC[t] + ';box-shadow:inset 0 -5px 0 ' + TD[t] + ',0 5px 0 #000">' + TNAME[t] + '</div>' : ''; }
   function look() { return '<p class="look">👀 תסתכלו על הטלוויזיה</p>'; }
+  var lastSound = '';
+  function sfx(key, fn) { if (key === lastSound) return; lastSound = key; if (window.SFAUDIO) fn(window.SFAUDIO); }
   function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
   /* ---------- heads, fetched once and kept on the phone ---------- */
@@ -64,6 +66,7 @@
   var midSignup = ['s-name', 's-selfie', 's-place', 's-preview', 's-secrets'];
   function current() { var s = document.querySelector('.screen.on'); return s ? s.id : ''; }
   function start() {
+    if (window.SFAUDIO) SFAUDIO.allowMusic(false);   /* the TV plays the music tonight */
     if (BOSS) { J.show('s-game'); render(); return; }
     if (midSignup.indexOf(current()) >= 0) return;
     if (store.get('done') === '1' && me.head) {
@@ -124,7 +127,7 @@
     if (G.phase === 'teams') prefetch();
     render();
   });
-  if (BOSS) { J.show('s-game'); render(); }
+  if (BOSS) { if (window.SFAUDIO) SFAUDIO.allowMusic(false); J.show('s-game'); render(); }
 
   function render() {
     if (BOSS) return renderBoss();
@@ -142,11 +145,11 @@
     if (ph === 'lobby') renderLobby();
     else if (ph === 'teams') renderTeams();
     else if (ph === 'intro') renderIntro();
-    else if (ph === 'reveal') G.done ? renderResult() : html(badge(t) + '<p class="big">הזמן נגמר!</p>' + look());
+    else if (ph === 'reveal') { if (G.done) renderResult(); else { sfx('closed|' + G.qid, function (a) { a.buzz(); }); html(badge(t) + '<p class="big">ההצבעה נסגרה!</p>' + look()); } }
     else if (ph === 'scores') renderScores();
     else if (ph === 'final_intro') renderFinalIntro();
     else if (ph === 'fvote') renderWatch();
-    else if (ph === 'freveal') G.done ? renderFinalResult() : html(badge(t) + '<p class="big">הזמן נגמר!</p>' + look());
+    else if (ph === 'freveal') { if (G.done) renderFinalResult(); else { sfx('closed|' + G.qid, function (a) { a.buzz(); }); html(badge(t) + '<p class="big">ההצבעה נסגרה!</p>' + look()); } }
     else if (ph === 'end') renderEnd();
   }
 
@@ -160,6 +163,7 @@
   function renderTeams() {
     var t = team();
     if (!t) { html('<p class="big">מכניסים אתכם לקבוצה…</p>' + look()); return; }
+    sfx('teams|' + t, function (a) { a.coin(); });
     html('<p class="small">הקבוצה שלכם</p>' + badge(t, true) +
       '<div class="mates">' + mates(t).map(function (p) { return '<div class="mate"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></div>'; }).join('') + '</div>' +
       '<div class="panel c"><p class="small">בכל סיבוב תצביעו כל אחד בטלפון שלו. התשובה של הקבוצה היא מה שרוב הקבוצה בחרה, אז כדאי לדבר ביניכם.</p></div>');
@@ -190,7 +194,7 @@
       var b = e.target.closest('.face'); if (!b || locked) return;
       var p = b.getAttribute('data-p'), i = mine.indexOf(p);
       if (i >= 0) mine.splice(i, 1); else { mine.push(p); if (mine.length > n) mine.shift(); }
-      buzz(15);
+      buzz(15); if (window.SFAUDIO) SFAUDIO.select();
       api('PUT', 'votes/' + G.qid + '/' + me.id, mine.length ? mine : null).catch(function () {});
       updateVote();
     });
@@ -246,6 +250,7 @@
       ptsHtml(r.pts || 0) + '<div class="panel">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div>' +
       '<p class="small">ניקוד הקבוצה: <span dir="ltr">' + ((G.score && G.score[t]) || 0) + '</span></p>');
     buzz((r.pts || 0) > 0 ? [60, 40, 60] : 150);
+    sfx('res|' + G.qid, function (a) { if ((r.pts || 0) > 0) a.win(); else if ((r.pts || 0) < 0) a.lose(); else a.coin(); });
   }
   function renderScores() {
     var t = team(), sc = G.score || {};
@@ -266,6 +271,7 @@
   function renderFinalResult() {
     var t = team(), r = G.res || {}, f = G.fin, hp = G.hp || {};
     var title = r.out === 'team' ? TNAME[f] + ' הרביצו לבוס!' : r.out === 'boss' ? 'הבוס הרביץ ל' + TNAME[f] + '!' : 'חסימה!';
+    sfx('fres|' + G.qid, function (a) { if (t === f && r.out === 'team') a.win(); else if (t === f && r.out === 'boss') a.lose(); else a.coin(); });
     var ok = function (x) { return x === r.owner ? ' ✓' : ' ✗'; };
     html(badge(t) + '<div class="ofaces"><img class="px" data-h="' + esc(r.owner) + '" alt=""></div>' +
       '<p class="big">' + (r.ko ? 'K.O.! ' : '') + title + '</p>' +
@@ -276,6 +282,7 @@
   }
   function renderEnd() {
     var t = team(), w = G.winner, f = G.fin;
+    sfx('end', function (a) { if (w === 'team' && t === f) a.win(); else a.power(); });
     html(badge(t) + (w === 'team' ? '<p class="big">' + TNAME[f] + ' ניצחו את הבוס!</p>' + (t === f ? '<p class="huge">🏆</p>' : '') : '<p class="big">הבוס נשאר אלוף!</p><p class="huge">👑</p>') +
       '<div class="panel c"><p>תודה ששיחקתם! יום הולדת שמח לאסף 🎂</p></div>');
   }
