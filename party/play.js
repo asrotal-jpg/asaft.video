@@ -1,0 +1,336 @@
+/* SECRET FIGHTER · the phone at the party: check in, vote with the team, see the result.
+   With ?boss it is Asaf's remote: "next" for the TV, and his own guess in the final. */
+(function () {
+  'use strict';
+  var J = window.SFJ; if (!J || !window.SFDB) return;
+  var Q = J.Q, BOSS = Q.has('boss'), db = SFDB(J.DB);
+  var $ = function (id) { return document.getElementById(id); };
+  var me = J.me, store = J.store;
+  var TC = { red: '#FF2E4D', blue: '#29ADFF', green: '#1FD15A', yellow: '#FFD23F' };
+  var TD = { red: '#B3122E', blue: '#1A6FB0', green: '#0E8A35', yellow: '#C49A00' };
+  var TNAME = { red: 'האדומים', blue: 'הכחולים', green: 'הירוקים', yellow: 'הצהובים' };
+  var G = null, on = false, joined = false, last = '', heads = {}, headP = {};
+  var votes = {}, mine = [], vSub = null, vQid = null, tick = null, locked = false, bossPick = null, nextAt = 0;
+  var view = $('game');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toArr(v) {
+    if (v == null) return [];
+    if (Array.isArray(v)) return v.filter(function (x) { return x != null; });
+    if (typeof v === 'object') return Object.keys(v).sort(function (a, b) { return a - b; }).map(function (k) { return v[k]; });
+    return [v];
+  }
+  function api(method, path, data) {
+    var o = { method: method };
+    if (data !== undefined) { o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(data); }
+    return fetch(J.DB + '/' + path + '.json', o).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function active(g) { return !!(g && g.phase && g.at && Date.now() - g.at < 12 * 3600e3); }
+  function team() { return G && G.teams ? G.teams[me.id] : null; }
+  function nameOf(p) { return (G && G.names && G.names[p]) || '?'; }
+  function first(n) { return String(n || '').trim().split(/\s+/)[0]; }
+  function html(s) { view.innerHTML = s; fillHeads(); }
+  function badge(t, big) { return t ? '<div class="tbadge' + (big ? ' big' : '') + '" style="background:' + TC[t] + ';box-shadow:inset 0 -5px 0 ' + TD[t] + ',0 5px 0 #000">' + TNAME[t] + '</div>' : ''; }
+  function look() { return '<p class="look">👀 תסתכלו על הטלוויזיה</p>'; }
+  function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  /* ---------- heads, fetched once and kept on the phone ---------- */
+  function getHead(p) {
+    if (heads[p]) return Promise.resolve(heads[p]);
+    if (p === me.id && me.head) return Promise.resolve(heads[p] = me.head);
+    var c = store.get('h_' + p); if (c) return Promise.resolve(heads[p] = c);
+    if (!headP[p]) headP[p] = api('GET', 'players/' + p + '/head').then(function (h) {
+      if (h) { heads[p] = h; store.set('h_' + p, h); } return h;
+    }).catch(function () { delete headP[p]; return null; });
+    return headP[p];
+  }
+  function fillHeads() {
+    view.querySelectorAll('img[data-h]').forEach(function (im) {
+      getHead(im.getAttribute('data-h')).then(function (h) { if (h) im.src = h; });
+    });
+  }
+  function prefetch() { if (G && G.names) Object.keys(G.names).forEach(getHead); }
+
+  /* ---------- keep the screen on while playing ---------- */
+  var wl = null;
+  function keepAwake() {
+    try { if (navigator.wakeLock && !wl && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(function (l) { wl = l; l.addEventListener('release', function () { wl = null; }); }).catch(function () {}); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (on) keepAwake(); });
+  document.addEventListener('click', function () { if (on) keepAwake(); });
+
+  /* ---------- joining at the party ---------- */
+  window.SFPLAY = { active: function () { return on && !BOSS; }, joinNew: joinNew, checkIn: checkIn };
+  var midSignup = ['s-name', 's-selfie', 's-place', 's-preview', 's-secrets'];
+  function current() { var s = document.querySelector('.screen.on'); return s ? s.id : ''; }
+  function start() {
+    if (BOSS) { J.show('s-game'); render(); return; }
+    if (midSignup.indexOf(current()) >= 0) return;
+    if (store.get('done') === '1' && me.head) {
+      api('GET', 'players/' + me.id + '/name').then(function (n) { if (n) checkIn(); else J.show('s-party'); }).catch(function () { checkIn(); });
+    } else J.show('s-party');
+  }
+  function checkIn() {
+    joined = true; last = '';
+    api('PUT', 'present/' + me.id, Date.now()).catch(function () { setTimeout(checkIn, 3000); });
+    J.show('s-game'); render(); keepAwake();
+  }
+  function joinNew() {
+    var rec = { name: me.name, group: me.group, head: me.head, secrets: [], ts: Date.now(), v: 2, late: 1 };
+    if (me.raw) rec.raw = me.raw;
+    api('PUT', 'players/' + me.id, rec).then(function () {
+      store.set('name', me.name); store.set('group', me.group); store.set('done', '1'); checkIn();
+    }).catch(function () { J.modal('משהו לא עבד', 'בדקו את החיבור לאינטרנט ונסו שוב.'); });
+  }
+  $('pClaim').addEventListener('click', function () { J.show('s-claim'); loadRoster(); });
+  $('pNew').addEventListener('click', function () { J.show('s-name'); });
+  $('cNew').addEventListener('click', function () { J.show('s-name'); });
+  var roster = {}, pres = {}, pick = null;
+  function loadRoster() {
+    $('cList').innerHTML = '<p class="small">טוענים את הרשימה…</p>';
+    Promise.all([api('GET', 'roster'), api('GET', 'present')]).then(function (r) {
+      roster = r[0] || {}; pres = r[1] || {}; drawList();
+    }).catch(function () { $('cList').innerHTML = '<p class="small">אין חיבור. נסו שוב בעוד רגע.</p>'; });
+  }
+  function drawList() {
+    var q = $('cSearch').value.trim();
+    var ids = Object.keys(roster).filter(function (k) { return !q || String(roster[k]).indexOf(q) >= 0; })
+      .sort(function (a, b) { return String(roster[a]).localeCompare(String(roster[b]), 'he'); });
+    $('cList').innerHTML = ids.map(function (k) {
+      return '<button class="nm' + (k === pick ? ' sel' : '') + '" data-id="' + esc(k) + '">' + esc(roster[k]) + (pres[k] ? '<small>כבר מחובר/ת</small>' : '') + '</button>';
+    }).join('') || '<p class="small">לא מצאנו. אפשר להירשם עכשיו, זה לוקח דקה.</p>';
+  }
+  $('cSearch').addEventListener('input', drawList);
+  $('cList').addEventListener('click', function (e) {
+    var b = e.target.closest('.nm'); if (!b) return;
+    pick = b.getAttribute('data-id'); drawList();
+    $('cOk').classList.remove('hide'); $('cOk').textContent = 'זה אני: ' + roster[pick];
+  });
+  $('cOk').addEventListener('click', function () {
+    if (!pick) return;
+    var btn = this; btn.disabled = true;
+    api('GET', 'players/' + pick + '/head').then(function (h) {
+      me.id = pick; store.set('id', pick); me.name = roster[pick]; store.set('name', me.name);
+      if (h) { me.head = h; store.set('head', h); }
+      store.set('done', '1'); checkIn();
+    }).catch(function () { J.modal('אין חיבור', 'נסו שוב בעוד רגע.'); }).then(function () { btn.disabled = false; });
+  });
+
+  /* ---------- the game, as the TV publishes it ---------- */
+  db.listen('game', function (g) {
+    G = g;
+    if (!active(g)) { if (BOSS) render(); return; }
+    if (!on) { on = true; start(); }
+    if (G.phase === 'teams') prefetch();
+    render();
+  });
+  if (BOSS) { J.show('s-game'); render(); }
+
+  function render() {
+    if (BOSS) return renderBoss();
+    if (!joined || !G) return;
+    var ph = G.phase, t = team();
+    if (ph === 'vote' || (ph === 'fvote' && t && t === G.fin)) {
+      var k = 'v|' + G.qid + '|' + t;
+      if (k !== last) { last = k; renderVote(); } else updateVote();
+      return;
+    }
+    stopVotes();
+    var key = [ph, G.qid, G.done ? 1 : 0, t, G.seq].join('|');
+    if (key === last) return;
+    last = key;
+    if (ph === 'lobby') renderLobby();
+    else if (ph === 'teams') renderTeams();
+    else if (ph === 'intro') renderIntro();
+    else if (ph === 'reveal') G.done ? renderResult() : html(badge(t) + '<p class="big">הזמן נגמר!</p>' + look());
+    else if (ph === 'scores') renderScores();
+    else if (ph === 'final_intro') renderFinalIntro();
+    else if (ph === 'fvote') renderWatch();
+    else if (ph === 'freveal') G.done ? renderFinalResult() : html(badge(t) + '<p class="big">הזמן נגמר!</p>' + look());
+    else if (ph === 'end') renderEnd();
+  }
+
+  function renderLobby() {
+    html('<img class="px glogo" src="img/logo.png" alt="SECRET FIGHTER">' +
+      '<canvas class="px fighter" id="gfc" width="128" height="150"></canvas>' +
+      '<div class="panel c"><p class="big">אתם בפנים, ' + esc(first(me.name)) + '!</p><p class="small">הלוחם שלכם כבר על המסך. כשכולם יגיעו מגרילים קבוצות.</p></div>');
+    J.drawFighter($('gfc'));
+  }
+  function mates(t) { return Object.keys(G.teams || {}).filter(function (p) { return G.teams[p] === t; }); }
+  function renderTeams() {
+    var t = team();
+    if (!t) { html('<p class="big">מכניסים אתכם לקבוצה…</p>' + look()); return; }
+    html('<p class="small">הקבוצה שלכם</p>' + badge(t, true) +
+      '<div class="mates">' + mates(t).map(function (p) { return '<div class="mate"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="panel c"><p class="small">בכל סיבוב תצביעו כל אחד בטלפון שלו. התשובה של הקבוצה היא מה שרוב הקבוצה בחרה, אז כדאי לדבר ביניכם.</p></div>');
+  }
+  function renderIntro() {
+    var r = G.round;
+    html(badge(team()) +
+      (r === 2 ? '<p class="big">סבב 2: המיקסר</p><div class="panel c"><p>בכל סיפור מעורבבים שני סודות של שני אנשים. בוחרים שני פרצופים.</p></div>'
+        : '<p class="big">סבב 1: של מי הסוד?</p><div class="panel c"><p>על המסך יופיע סוד. בוחרים בטלפון של מי הוא. צדקתם? הקבוצה מרביצה לסוד.</p></div>') + look());
+  }
+
+  /* ---------- voting ---------- */
+  function stopVotes() { if (vSub) { vSub.close(); vSub = null; vQid = null; } clearInterval(tick); }
+  function renderVote() {
+    var t = team(), n = G.n || 1, fin = G.phase === 'fvote';
+    var faces = toArr(G.faces).filter(function (p) { return p !== me.id; });
+    var own = toArr(G.own).indexOf(SFHASH(G.qid + '|' + me.id)) >= 0;
+    mine = []; votes = {}; locked = false;
+    html('<div class="gbar">' + badge(t) + '<div class="timer" id="vt"></div></div>' +
+      '<div class="secret">' + esc(G.text) + '</div>' +
+      (own ? '<div class="mine">🤫 ' + (n > 1 ? 'אחד מהסודות כאן הוא שלכם' : 'זה הסוד שלכם') + '. תצביעו כרגיל, שלא יחשדו.</div>' : '') +
+      '<p class="ask">' + (fin ? 'הגמר! של מי הסוד?' : n > 1 ? 'שני סודות בסיפור אחד: בחרו שני פרצופים' : 'של מי הסוד? בחרו פרצוף') + '</p>' +
+      '<div class="grid" id="grid">' + faces.map(function (p) {
+        return '<button class="face" data-p="' + esc(p) + '"><i class="cnt"></i><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></button>';
+      }).join('') + '</div>' +
+      '<p class="small">אפשר להחליף עד שנגמר הזמן. המספר על פרצוף: כמה מהקבוצה שלכם בחרו בו.</p>');
+    $('grid').addEventListener('click', function (e) {
+      var b = e.target.closest('.face'); if (!b || locked) return;
+      var p = b.getAttribute('data-p'), i = mine.indexOf(p);
+      if (i >= 0) mine.splice(i, 1); else { mine.push(p); if (mine.length > n) mine.shift(); }
+      buzz(15);
+      api('PUT', 'votes/' + G.qid + '/' + me.id, mine.length ? mine : null).catch(function () {});
+      updateVote();
+    });
+    if (vQid !== G.qid) {
+      if (vSub) vSub.close();
+      vQid = G.qid;
+      var qid = G.qid;
+      vSub = db.listen('votes/' + qid, function (v) {
+        votes = v || {};
+        if (!mine.length && votes[me.id] && G && G.qid === qid) mine = toArr(votes[me.id]);
+        updateVote();
+      });
+    }
+    clearInterval(tick); tick = setInterval(timer, 250); timer();
+    updateVote();
+  }
+  function updateVote() {
+    var t = team(), cnt = {}, vv = Object.assign({}, votes); vv[me.id] = mine;
+    Object.keys(vv).forEach(function (p) {
+      if (!G || !G.teams || G.teams[p] !== t) return;
+      var seen = {};
+      toArr(vv[p]).forEach(function (f) { if (seen[f]) return; seen[f] = 1; cnt[f] = (cnt[f] || 0) + 1; });
+    });
+    view.querySelectorAll('#grid .face').forEach(function (b) {
+      var p = b.getAttribute('data-p'), c = b.querySelector('.cnt');
+      b.classList.toggle('sel', mine.indexOf(p) >= 0);
+      c.textContent = cnt[p] || ''; c.classList.toggle('on', !!cnt[p]);
+      if (t) c.style.background = TC[t];
+    });
+  }
+  function timer() {
+    var el = $('vt'); if (!el || !G) return;
+    if (G.paused) { el.textContent = '⏸'; return; }
+    var left = Math.ceil(((G.ends || 0) - Date.now()) / 1000);
+    left = Math.max(0, Math.min(left, G.secs || 99));
+    el.textContent = left; el.classList.toggle('hot', left <= 5);
+    if (left <= 0 && !locked) { locked = true; var g = $('grid'); if (g) g.classList.add('locked'); }
+  }
+
+  /* ---------- results ---------- */
+  function signed(v) { return '<span dir="ltr">' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '</span>'; }
+  function ptsHtml(v) { return '<div class="pts ' + (v > 0 ? 'plus' : v < 0 ? 'minus' : 'zero') + '">' + signed(v) + '</div>'; }
+  function renderResult() {
+    var t = team(), res = G.res || {}, owners = toArr(res.owners);
+    var r = (res.teams && res.teams[t]) || { pts: 0 };
+    var lines = owners.map(function (o) {
+      var who = '<b>' + esc(nameOf(o.pid)) + '</b>';
+      if (o.team === t) return o.fate === 'won' ? 'הסוד של ' + who + ' מהקבוצה שלכם, ואף אחד לא ניחש · ' + signed(100)
+        : o.fate === 'dead' ? 'הסוד של ' + who + ' מהקבוצה שלכם, וכולם ניחשו · ' + signed(-100) : 'הסוד של ' + who + ' מהקבוצה שלכם, וחלק ניחשו · 0';
+      return toArr(o.correct).indexOf(t) >= 0 ? 'הסוד של ' + who + ': צדקתם! · ' + signed(100) : 'הסוד של ' + who + ': פספסתם · 0';
+    });
+    html(badge(t) + '<div class="ofaces">' + owners.map(function (o) { return '<img class="px" data-h="' + esc(o.pid) + '" alt="">'; }).join('') + '</div>' +
+      ptsHtml(r.pts || 0) + '<div class="panel">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div>' +
+      '<p class="small">ניקוד הקבוצה: <span dir="ltr">' + ((G.score && G.score[t]) || 0) + '</span></p>');
+    buzz((r.pts || 0) > 0 ? [60, 40, 60] : 150);
+  }
+  function renderScores() {
+    var t = team(), sc = G.score || {};
+    var order = Object.keys(sc).sort(function (a, b) { return sc[b] - sc[a]; });
+    html('<p class="big">טבלת ניקוד</p><div class="rank">' + order.map(function (k, i) {
+      return '<div class="rrow' + (k === t ? ' me' : '') + '" style="border-right:10px solid ' + TC[k] + '"><span>' + (i + 1) + '. ' + TNAME[k] + (k === t ? ' (אתם)' : '') + '</span><b dir="ltr">' + sc[k] + '</b></div>';
+    }).join('') + '</div>' + look());
+  }
+  function renderFinalIntro() {
+    var t = team(), f = G.fin;
+    html(badge(t) + '<p class="big">הגמר: ' + TNAME[f] + ' נגד הבוס</p>' +
+      '<div class="panel c"><p>' + (t === f ? 'אתם בגמר! מנחשים יחד, ואסף מנחש לבד. מי שצודק כשהשני טועה מרביץ. שתי מכות וזה נגמר.'
+        : 'הקבוצה של ' + TNAME[f] + ' נלחמת באסף. אתם צופים, ומותר לצעוק עצות.') + '</p></div>' + look());
+  }
+  function renderWatch() {
+    html(badge(team()) + '<p class="small">' + TNAME[G.fin] + ' מנחשים עכשיו</p><div class="secret">' + esc(G.text) + '</div>' + look());
+  }
+  function renderFinalResult() {
+    var t = team(), r = G.res || {}, f = G.fin, hp = G.hp || {};
+    var title = r.out === 'team' ? TNAME[f] + ' הרביצו לבוס!' : r.out === 'boss' ? 'הבוס הרביץ ל' + TNAME[f] + '!' : 'חסימה!';
+    var ok = function (x) { return x === r.owner ? ' ✓' : ' ✗'; };
+    html(badge(t) + '<div class="ofaces"><img class="px" data-h="' + esc(r.owner) + '" alt=""></div>' +
+      '<p class="big">' + (r.ko ? 'K.O.! ' : '') + title + '</p>' +
+      '<div class="panel"><p>הסוד של <b>' + esc(nameOf(r.owner)) + '</b></p>' +
+      '<p>' + TNAME[f] + ' ניחשו: ' + (r.team ? esc(nameOf(r.team)) : 'אין תשובה') + ok(r.team) + '</p>' +
+      '<p>הבוס ניחש: ' + (r.boss ? esc(nameOf(r.boss)) : 'אין תשובה') + ok(r.boss) + '</p>' +
+      '<p class="small">חיים: ' + TNAME[f] + ' ' + (hp.team == null ? '' : hp.team) + ' · הבוס ' + (hp.boss == null ? '' : hp.boss) + '</p></div>');
+  }
+  function renderEnd() {
+    var t = team(), w = G.winner, f = G.fin;
+    html(badge(t) + (w === 'team' ? '<p class="big">' + TNAME[f] + ' ניצחו את הבוס!</p>' + (t === f ? '<p class="huge">🏆</p>' : '') : '<p class="big">הבוס נשאר אלוף!</p><p class="huge">👑</p>') +
+      '<div class="panel c"><p>תודה ששיחקתם! יום הולדת שמח לאסף 🎂</p></div>');
+  }
+
+  /* ---------- Asaf's remote (?boss) ---------- */
+  var LABEL = { lobby: 'לובי: מחכים לאורחים', teams: 'הגרלת הקבוצות', intro: 'פתיחת סבב', vote: 'הצבעה', reveal: 'חשיפה', scores: 'טבלת ניקוד',
+    final_intro: 'פתיחת הגמר', fvote: 'הגמר: תורך לנחש!', freveal: 'הגמר: חשיפה', end: 'סוף המשחק' };
+  var NEXT = { lobby: 'להגריל קבוצות ▶', teams: 'להתחיל ▶', intro: 'FIGHT ▶', vote: 'לסגור את ההצבעה ▶', reveal: 'הבא ▶', scores: 'הבא ▶',
+    final_intro: 'להתחיל את הגמר ▶', fvote: 'לסגור את ההצבעה ▶', freveal: 'הבא ▶', end: 'הבא' };
+  var bossQ = null;
+  function renderBoss() {
+    if (G && G.qid !== bossQ) { bossQ = G.qid; bossPick = null; }
+    if (!G || !active(G)) {
+      html('<div class="bossbar">🎮 השלט של הבוס</div><div class="panel c"><p class="big">מחכים לטלוויזיה</p><p class="small">פתחו את המשחק במחשב. הכפתורים יופיעו כאן.</p></div>');
+      return;
+    }
+    var ph = G.phase, waiting = (ph === 'reveal' || ph === 'freveal') && !G.done;
+    var key = ['b', ph, G.qid, G.done ? 1 : 0, ph === 'fvote' ? bossPick : '', G.seq].join('|');
+    if (key === last && $('bnext')) { bossCount(); return; }
+    last = key;
+    var detail = ph === 'vote' ? (G.n > 1 ? 'מיקסר · ' : '') + 'סוד ' + (G.qn || '') + ' מתוך ' + (G.qt || '') : ph === 'fvote' || ph === 'final_intro' ? TNAME[G.fin] + ' נגד הבוס' : '';
+    var body = '<div class="bossbar">🎮 השלט של הבוס</div><div class="panel c"><p class="big">' + (LABEL[ph] || ph) + '</p>' +
+      (detail ? '<p class="small">' + detail + '</p>' : '') + '<p class="small" id="bcount"></p></div>';
+    if (ph === 'vote' || ph === 'fvote') body += '<div class="secret">' + esc(G.text) + '</div>';
+    if (ph === 'fvote') {
+      body += '<p class="ask">של מי הסוד? הניחוש שלך</p><div class="grid" id="bgrid">' + toArr(G.faces).map(function (p) {
+        return '<button class="face' + (p === bossPick ? ' sel' : '') + '" data-p="' + esc(p) + '"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(nameOf(p)) + '</span></button>';
+      }).join('') + '</div>';
+    }
+    body += '<button class="btn huge" id="bnext"' + (waiting || ph === 'end' ? ' disabled' : '') + '>' + (waiting ? 'רגע, זה עוד רץ…' : NEXT[ph] || 'הבא ▶') + '</button>' +
+      '<p class="small">הכפתור עושה מה שרווח עושה במחשב.</p>';
+    html(body);
+    $('bnext').addEventListener('click', function () {
+      if (Date.now() - nextAt < 700) return; nextAt = Date.now(); buzz(30);
+      api('PUT', 'host/next', Date.now()).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); });
+    });
+    var bg = $('bgrid');
+    if (bg) bg.addEventListener('click', function (e) {
+      var b = e.target.closest('.face'); if (!b) return;
+      bossPick = b.getAttribute('data-p'); buzz(20);
+      api('PUT', 'boss/' + G.qid, bossPick).catch(function () {});
+      bg.querySelectorAll('.face').forEach(function (x) { x.classList.toggle('sel', x === b); });
+    });
+    if ((ph === 'vote' || ph === 'fvote') && vQid !== G.qid) {
+      if (vSub) vSub.close();
+      vQid = G.qid; votes = {};
+      vSub = db.listen('votes/' + G.qid, function (v) { votes = v || {}; bossCount(); });
+    } else if (ph !== 'vote' && ph !== 'fvote') stopVotes();
+    bossCount();
+  }
+  function bossCount() {
+    var el = $('bcount'); if (!el || !G) return;
+    if (G.phase !== 'vote' && G.phase !== 'fvote') { el.textContent = ''; return; }
+    var ids = Object.keys(G.teams || {}).filter(function (p) { return G.phase === 'vote' || G.teams[p] === G.fin; });
+    var n = ids.filter(function (p) { return toArr(votes[p]).length >= (G.n || 1); }).length;
+    el.textContent = 'הצביעו ' + n + ' מתוך ' + ids.length;
+  }
+})();

@@ -60,6 +60,46 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 .modal .panel{max-width:400px;text-align:center;animation:pop .2s steps(3) both}
 .modal h3{margin:0 0 8px;font:800 24px/1.2 Rubik,sans-serif;color:#FFE14A;text-shadow:2px 2px 0 #000}
 .modal .btn{margin-top:16px}
+/* the party itself */
+.game{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.glogo{width:min(64vw,250px)}
+.panel.c{text-align:center}
+.big{font:800 25px/1.25 Rubik,sans-serif;color:#FFF4E0;text-shadow:2px 2px 0 #000;margin:0}
+.huge{font-size:64px;margin:0}
+.look{font:700 17px/1.3 Rubik,sans-serif;color:#FFE14A;margin:0}
+.gbar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tbadge{border:3px solid #000;padding:7px 14px 10px;font:800 18px/1 Rubik,sans-serif;color:#fff;text-shadow:2px 2px 0 #000}
+.tbadge.big{font-size:30px;padding:12px 26px 16px}
+.timer{font:800 36px/1 Rubik,sans-serif;color:#FFE14A;text-shadow:3px 3px 0 #000;min-width:60px;text-align:center}
+.timer.hot{color:#FF4F66}
+.secret{width:100%;background:#0E1638;border:3px solid #E0B341;box-shadow:0 0 0 3px #000,0 6px 0 3px #000;padding:14px 16px 16px;font:700 21px/1.45 Rubik,sans-serif;color:#FFF4E0}
+.mine{font:500 15px/1.4 Rubik,sans-serif;color:#C9BFE8}
+.ask{font:800 19px/1.3 Rubik,sans-serif;color:#FFE14A;margin:2px 0 0}
+.grid{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px}
+.face{appearance:none;position:relative;border:3px solid #000;background:#2A1B54;color:#FFF4E0;padding:8px 4px 7px;display:flex;flex-direction:column;
+  align-items:center;gap:6px;font:700 15px/1.1 Rubik,sans-serif;box-shadow:inset 0 -4px 0 #1A1036,0 4px 0 #000;cursor:pointer}
+.face img{height:72px;width:auto;min-width:40px;image-rendering:pixelated}
+.face.sel{background:#FFE14A;color:#1B1B3A;box-shadow:inset 0 -4px 0 #C49A00,0 4px 0 #000;transform:translateY(-2px)}
+.face .cnt{position:absolute;top:-10px;left:-8px;min-width:28px;height:28px;padding:0 4px;border:3px solid #000;border-radius:14px;
+  font:800 15px/22px Rubik,sans-serif;color:#fff;text-shadow:1px 1px 0 #000;display:none;font-style:normal}
+.face .cnt.on{display:block}
+.grid.locked{opacity:.45;pointer-events:none}
+.pts{font:800 60px/1 Rubik,sans-serif;text-shadow:4px 4px 0 #000}
+.pts.plus{color:#7CFF9A}.pts.minus{color:#FF8A9F}.pts.zero{color:#C9BFE8}
+.ofaces{display:flex;gap:16px;justify-content:center}
+.ofaces img{height:96px;image-rendering:pixelated}
+.mates{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 14px}
+.mate{display:flex;flex-direction:column;align-items:center;gap:4px;font:700 15px/1.1 Rubik,sans-serif}
+.mate img{height:62px;image-rendering:pixelated}
+.rank{width:100%;display:flex;flex-direction:column;gap:10px}
+.rrow{display:flex;align-items:center;justify-content:space-between;border:3px solid #000;padding:12px 14px;background:#1E1240;font:800 20px/1 Rubik,sans-serif;box-shadow:0 4px 0 #000}
+.rrow.me{background:#2E1E66;outline:3px solid #FFE14A;outline-offset:-1px}
+.names{width:100%;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:2px}
+.nm{appearance:none;border:3px solid #000;background:#2A1B54;color:#FFF4E0;font:700 18px/1.2 Rubik,sans-serif;padding:12px 14px;text-align:right;cursor:pointer}
+.nm.sel{background:#FFE14A;color:#1B1B3A}
+.nm small{color:#9F94C8;font-weight:500;font-size:13px;margin-right:8px}
+.bossbar{font:800 16px/1 Rubik,sans-serif;color:#C9BFE8;letter-spacing:.5px}
+.btn.huge{font-size:28px;padding:24px 22px 28px}
 </style>
 </head>
 <body>
@@ -107,7 +147,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 <section class="screen" id="s-preview">
   <canvas class="px fighter" id="fc" width="128" height="150"></canvas>
   <div class="panel"><p>ככה תיראו במשחק. בטלוויזיה תקבלו קימונו בצבע של הקבוצה שלכם.</p></div>
-  <div class="row"><button class="btn alt" data-go="s-selfie">לצלם שוב</button><button class="btn" data-go="s-secrets">מעולה</button></div>
+  <div class="row"><button class="btn alt" data-go="s-selfie">לצלם שוב</button><button class="btn" id="prevOk">מעולה</button></div>
 </section>
 
 <section class="screen" id="s-secrets">
@@ -127,6 +167,23 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   <div class="err" id="secErr"></div>
   <button class="btn" id="send">שליחה</button>
 </section>
+
+<section class="screen" id="s-party">
+  <img class="px logo" src="img/logo.png" alt="SECRET FIGHTER">
+  <div class="panel c"><p class="big">המשחק התחיל!</p><p>נרשמתם מראש? גם אם זה היה מטלפון אחר או מוואטסאפ.</p></div>
+  <button class="btn" id="pClaim">כן, נרשמתי מראש</button>
+  <button class="btn alt" id="pNew">לא, אני חדש/ה כאן</button>
+</section>
+
+<section class="screen" id="s-claim">
+  <img class="px title" src="img/t_who.png" alt="מי אתם?">
+  <input type="text" id="cSearch" placeholder="חפשו את השם שלכם" autocomplete="off">
+  <div class="names" id="cList"></div>
+  <button class="btn hide" id="cOk">זה אני</button>
+  <button class="btn alt" id="cNew">לא מצאתי, להירשם עכשיו</button>
+</section>
+
+<section class="screen" id="s-game"><div class="game" id="game"></div></section>
 
 <section class="screen" id="s-done">
   <img class="px title" src="img/t_done.png" alt="נרשמתם!">
@@ -154,6 +211,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
   var Q = new URLSearchParams(location.search);
   var MOCK = Q.has('mock');
+  if (Q.get('db')) DB = Q.get('db');
   if (Q.get('mp')) MP = Q.get('mp');
   if (Q.get('model')) MODEL = Q.get('model');
 
@@ -451,16 +509,24 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     }).then(function () {
       store.set('name', me.name); store.set('group', me.group); store.set('done', '1');
       $('sec1').value = ''; $('sec2').value = '';
-      show('s-done'); drawFighter($('fc2'));
+      if (window.SFPLAY && SFPLAY.active()) SFPLAY.checkIn(); else { show('s-done'); drawFighter($('fc2')); }
     }).catch(function (e) {
       $('secErr').textContent = 'משהו לא עבד. בדקו את החיבור לאינטרנט ונסו שוב.';
       console.error(e);
     }).then(function () { btn.disabled = false; btn.textContent = 'שליחה'; });
   });
   $('again').addEventListener('click', function () { show('s-name'); });
+  /* at the party a new guest skips the secrets: they were collected before */
+  $('prevOk').addEventListener('click', function () {
+    if (window.SFPLAY && SFPLAY.active()) SFPLAY.joinNew(); else show('s-secrets');
+  });
 
-  if (store.get('done') === '1' && me.head) { show('s-done'); drawFighter($('fc2')); }
+  window.SFJ = { DB: DB, Q: Q, me: me, store: store, show: show, modal: modal, drawFighter: drawFighter };
+  if (Q.has('boss')) show('s-game');
+  else if (store.get('done') === '1' && me.head) { show('s-done'); drawFighter($('fc2')); }
 })();
 </script>
+<script src="db.js"></script>
+<script src="play.js"></script>
 </body>
 </html>
