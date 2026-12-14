@@ -1428,8 +1428,8 @@
         el('tag', esc(nm(p)) + '<br><span style="color:#FFE14A">' + (AR.ps[p] || 0) + '</span>', 'left:' + (cx - 40) + 'px;top:' + (top - 146) + 'px;font-size:13px;line-height:1.2');
       });
       r.slice(3, 15).forEach(function (p, j) {
-        var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : 616;
-        el('brow', (j + 4) + '. ' + esc(nm(p)) + ' · <b>' + (AR.ps[p] || 0) + '</b>', 'top:' + (y + 6) + 'px;left:' + (x + 34) + 'px');
+        var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : W - 44;
+        el('brow', (j + 4) + '. ' + esc(nm(p)) + ' · <b dir="ltr">' + (AR.ps[p] || 0) + '</b>', 'top:' + (y + 6) + 'px;left:' + (left ? x + 34 : x - 152) + 'px;text-align:' + (left ? 'left' : 'right'));
       });
       el('note', 'רווח · חוזרים לארקייד', 'top:410px;font-size:12px');
       SFX.win();
@@ -1443,7 +1443,7 @@
         var c = cols[i], cx = px + c[0] * 2 + c[2], top = py + c[1] * 2;
         drawMini(p, 'white', 'guard', cx, top - (Math.floor(t / 380 + i) % 2) * 2);
       });
-      r.slice(3, 15).forEach(function (p, j) { var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : 616; head(p, x + 16, y + 30, 28); });
+      r.slice(3, 15).forEach(function (p, j) { var left = j < 6, y = 104 + (j % 6) * 36, x = left ? 12 : W - 44; head(p, x + 16, y + 30, 28); });
     },
     next: function () { go('menu'); }
   };
