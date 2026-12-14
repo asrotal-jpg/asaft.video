@@ -156,7 +156,7 @@
   function renderLobby() {
     html('<img class="px glogo" src="img/logo.png" alt="SECRET FIGHTER">' +
       '<canvas class="px fighter" id="gfc" width="128" height="150"></canvas>' +
-      '<div class="panel c"><p class="big">אתם בפנים, ' + esc(first(me.name)) + '!</p><p class="small">הלוחם שלכם כבר על המסך. כשכולם יגיעו מגרילים קבוצות.</p></div>');
+      '<div class="panel c"><p class="big">אתם בפנים, ' + esc(first(me.name)) + '!</p><p class="small">הלוחם/ת שלכם כבר על המסך. כשכולם יגיעו מגרילים קבוצות.</p></div>');
     J.drawFighter($('gfc'));
   }
   function mates(t) { return Object.keys(G.teams || {}).filter(function (p) { return G.teams[p] === t; }); }

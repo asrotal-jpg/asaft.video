@@ -141,7 +141,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 
 <section class="screen" id="s-selfie">
   <img class="px title" src="img/t_selfie.png" alt="צלמו סלפי">
-  <div class="panel c"><p>הפנים שלכם יהפכו ללוחם פיקסלים. פנים קדימה, באור טוב, בלי משקפי שמש.</p></div>
+  <div class="panel c"><p>הפנים שלכם יהפכו ללוחם/ת פיקסלים. פנים קדימה, באור טוב, בלי משקפי שמש.</p></div>
   <button class="btn" id="shoot">לצלם עכשיו</button>
   <button class="btn alt" id="pick">או לבחור תמונה מהגלריה</button>
   <input type="file" id="camIn" accept="image/*" capture="user" class="hide">
@@ -152,8 +152,8 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   <img class="px title" src="img/t_place.png" alt="מקמו את הפנים">
   <div class="view" id="view"><canvas id="vc" width="500" height="600"></canvas></div>
   <input type="range" id="zoom" min="50" max="300" value="100" aria-label="זום">
-  <p class="small">גררו והגדילו את התמונה כך שכל הראש, כולל השיער והזקן, יהיה בתוך האליפסה.</p>
-  <button class="btn" id="placeOk">זהו, תעשו ממני לוחם</button>
+  <p class="small">גררו והגדילו את התמונה כך שכל הראש, כולל השיער, יהיה בתוך האליפסה.</p>
+  <button class="btn" id="placeOk">זהו, תעשו ממני לוחם/ת</button>
 </section>
 
 <section class="screen" id="s-preview">
@@ -629,7 +629,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     h.src = me.head;
   }
   $('placeOk').addEventListener('click', function () {
-    var btn = this; btn.disabled = true; btn.textContent = 'מכינים את הלוחם…';
+    var btn = this; btn.disabled = true; btn.textContent = 'מכינים את הלוחם/ת…';
     pickSeg().then(function (segs) {
       var head = null, used = '';
       if (segs.length) {
@@ -645,7 +645,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
       if (window.SFAUDIO) SFAUDIO.power();
     }).catch(function (e) {
       console.error(e); modal('משהו לא עבד', 'נסו שוב, או בחרו תמונה אחרת.');
-    }).then(function () { btn.disabled = false; btn.textContent = 'זהו, תעשו ממני לוחם'; });
+    }).then(function () { btn.disabled = false; btn.textContent = 'זהו, תעשו ממני לוחם/ת'; });
   });
 
   /* ---------- secrets: sealed before they leave the phone ---------- */
