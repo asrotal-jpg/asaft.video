@@ -238,7 +238,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   function diag(t) {
     if (!Q.has('debug')) return;
     var el = document.getElementById('diag');
-    if (!el) { el = document.createElement('pre'); el.id = 'diag'; el.style.cssText = 'position:fixed;left:0;bottom:0;right:0;max-height:40%;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.appendChild(el); el.textContent = 'cutout v6\n'; }
+    if (!el) { el = document.createElement('pre'); el.id = 'diag'; el.style.cssText = 'position:fixed;left:0;bottom:0;right:0;max-height:40%;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.appendChild(el); el.textContent = 'cutout v7\n'; }
     el.textContent += t + '\n';
   }
   if (Q.get('db')) DB = Q.get('db');
@@ -421,14 +421,35 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   function openFile(input) { input.value = ''; input.click(); }
   $('shoot').addEventListener('click', function () { openFile($('camIn')); });
   $('pick').addEventListener('click', function () { openFile($('galIn')); });
+  /* the photo, once, as an upright canvas of at most 1600px. Every crop then comes from a plain canvas,
+     the same on every browser (an iPhone photo may keep its rotation in the file), and a 24MP photo
+     no longer slows down the zoom and the cut */
+  function upright(im) {
+    var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, k = Math.min(1, 1600 / Math.max(w, h));
+    var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+    diag('photo ' + w + 'x' + h + ' -> ' + c.width + 'x' + c.height);
+    return c;
+  }
+  /* drawImage from a source rectangle that may stick out of the photo. Safari on iPhone doesn't clip it
+     the way Chrome does: the photo came out stretched, the models saw a bigger head than there was, and
+     the cut took the wall around the head with it. So clip here, and draw only the part inside the photo
+     into the matching part of the destination */
+  function drawPart(ctx, im, sx, sy, sw, sh, dx, dy, dw, dh) {
+    var x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(im.width, sx + sw), y1 = Math.min(im.height, sy + sh);
+    if (x1 <= x0 || y1 <= y0) return;
+    var kx = dw / sw, ky = dh / sh;
+    ctx.drawImage(im, x0, y0, x1 - x0, y1 - y0, dx + (x0 - sx) * kx, dy + (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+  }
   function onFile(e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
     var im = new Image();
     im.onload = function () {
-      img = im;
-      cam.base = Math.max(VW / im.width, VH / im.height);
+      img = upright(im);
+      URL.revokeObjectURL(im.src);
+      cam.base = Math.max(VW / img.width, VH / img.height);
       cam.s = cam.base; $('zoom').value = 100;
-      cam.x = (VW - im.width * cam.s) / 2; cam.y = (VH - im.height * cam.s) / 2;
+      cam.x = (VW - img.width * cam.s) / 2; cam.y = (VH - img.height * cam.s) / 2;
       show('s-place'); paint();
     };
     im.src = URL.createObjectURL(f);
@@ -475,7 +496,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     c.width = 512; c.height = Math.round(512 * r2.h / r2.w);
     var cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high';
     cx.fillStyle = '#000'; cx.fillRect(0, 0, c.width, c.height);
-    cx.drawImage(img, r2.x, r2.y, r2.w, r2.h, 0, 0, c.width, c.height);
+    drawPart(cx, img, r2.x, r2.y, r2.w, r2.h, 0, 0, c.width, c.height);
     return { c: c, r: r2 };
   }
   /* wc + M + mode: cut with the models; no arguments: the plain oval (no model could load) */
@@ -493,7 +514,9 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
       }
       var td = tidy(a, sw, sh), ovalA = Math.PI * orx * ory, fill = td.n / ovalA;
       diag(mode + ': head = ' + Math.round(100 * fill) + '% of the oval' + (fb ? ', neck limit on' : ''));
-      if (fill < 0.25 || fill > 1.9) return null;
+      /* the allowed area is at most about 149% of the oval. A head that fills nearly all of it means the
+         models saw something else (the stretched photo did this: 143%), so try the next mode instead */
+      if (fill < 0.25 || fill > 1.38) return null;
       var x0 = sw, x1 = -1, y0 = sh, y1 = -1;
       for (var y4 = 0; y4 < sh; y4++) for (var x4 = 0; x4 < sw; x4++) if (td.a[y4 * sw + x4]) {
         if (x4 < x0) x0 = x4; if (x4 > x1) x1 = x4; if (y4 < y0) y0 = y4; if (y4 > y1) y1 = y4;
@@ -512,7 +535,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     }
     var big = document.createElement('canvas'); big.width = W; big.height = H;
     var bx = big.getContext('2d'); bx.imageSmoothingQuality = 'high';
-    bx.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, W, H);
+    drawPart(bx, img, src.x, src.y, src.w, src.h, 0, 0, W, H);
     /* raw crop of the same frame, kept so the head can be redone later if needed */
     var rawC = document.createElement('canvas'); rawC.width = 192; rawC.height = 240;
     var rx = rawC.getContext('2d'); rx.imageSmoothingQuality = 'high'; rx.drawImage(big, 0, 0, 192, 240);
