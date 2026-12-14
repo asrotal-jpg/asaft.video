@@ -46,7 +46,11 @@
       ['keep-alive', 'cancel', 'auth_revoked'].forEach(function (n) {
         m.es.addEventListener(n, function () { lastEv = Date.now(); if (n !== 'keep-alive') reopen(); });
       });
-      if (!wd) wd = setInterval(function () { if (m.es && Date.now() - lastEv > 45000) reopen(); }, 5000);
+      /* a stream can stall without an error. Two checks: no keep-alive for 45s, or our own write never came back within 6s */
+      if (!wd) wd = setInterval(function () {
+        var t = Date.now();
+        if (m.es && (t - lastEv > 45000 || (m.wrote && m.wrote > lastEv && t - m.wrote > 6000))) { m.wrote = 0; reopen(); }
+      }, 2000);
       m.es.addEventListener('put', function (e) { lastEv = Date.now(); });
       m.es.addEventListener('patch', function (e) { lastEv = Date.now(); });
       m.es.addEventListener('put', function (e) {
@@ -72,6 +76,7 @@
     var url = function (p) { return base + '/' + String(p).replace(/^\/+|\/+$/g, '') + '.json'; };
     function req(method, p, data) {
       var opt = { method: method };
+      if (method !== 'GET' && MUX[base]) MUX[base].wrote = Date.now();
       if (data !== undefined) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(data); }
       return fetch(url(p), opt).then(function (r) {
         if (!r.ok) throw new Error(method + ' ' + p + ' -> ' + r.status);
