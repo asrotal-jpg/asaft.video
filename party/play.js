@@ -577,7 +577,8 @@
       '.snorder.ok{background:#39FF14}' +
       '.snbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}' +
       '.snbtn{padding:18px 6px;border-radius:14px;border:4px solid #000;background:#B26BFF;color:#FFF;font:800 18px Rubik,sans-serif;text-shadow:1px 1px 0 #000;touch-action:manipulation}.snbtn.on{background:#FFD23F;color:#000}' +
-      '.snbag{position:fixed;inset:0;z-index:50;background:repeating-linear-gradient(35deg,#7A5230 0 14px,#6B4728 14px 28px);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#F3DDBE;font:800 22px Rubik,sans-serif;text-align:center;padding:20px;animation:snb 3s ease-in-out infinite alternate}' +
+      '.snbag{position:relative;width:100%;min-height:70vh;border:4px solid #000;border-radius:14px;background:repeating-linear-gradient(35deg,#7A5230 0 14px,#6B4728 14px 28px);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#F3DDBE;font:800 22px Rubik,sans-serif;text-align:center;padding:20px;animation:snb 3s ease-in-out infinite alternate}' +
+      '.snwide{width:100%}' +
       '@keyframes snb{from{filter:brightness(.55)}to{filter:brightness(.8)}}';
     document.head.appendChild(st);
   }
@@ -588,7 +589,7 @@
     var eid = G.eid, need = G.need || 25, n = 0, free = false, lastPut = 0, dirty = false, lookAt = 0, wasLook = false, wasWarn = false;
     html('<div class="gbar"><p class="ask">בורחים מהמעבדה</p><div class="timer" id="at"></div></div>' +
       '<div class="snwrap"><img class="px snimg" id="sni" src="img/sn_back.png" alt=""><div class="snfreeze" id="snf">קפאו!</div></div>' +
-      '<p class="big" id="snm">לוחצים מהר!</p><div class="spbar"><b id="pb" style="width:0"></b></div>' +
+      '<p class="big" id="snm">לוחצים מהר!</p><div class="spbar snwide"><b id="pb" style="width:0"></b></div>' +
       '<button class="sntap" id="tap">לחץ!</button><p class="small">כשהבן מסתכל, לא נוגעים! מי שלוחץ אז, חוזר להתחלה.</p>');
     function put() { lastPut = Date.now(); dirty = false; api('PUT', 'esc/' + eid + '/' + me.id, n).catch(function () { dirty = true; }); }
     function show() { $('pb').style.width = Math.min(100, n / need * 100) + '%'; }
@@ -649,7 +650,7 @@
     sonCss();
     var bid = G.bid, cur = null, seq = 0, lastN = -1;
     html('<div class="gbar"><p class="ask">משתלטים על החללית</p><div class="timer" id="at"></div></div>' +
-      '<div id="brw"><p class="big">מתחברים לעמדה...</p></div><div class="spbar"><b id="pb" style="width:0"></b></div>');
+      '<div id="brw" class="snwide"><p class="big">מתחברים לעמדה...</p></div><div class="spbar snwide"><b id="pb" style="width:0"></b></div>');
     function build(v) {
       $('brw').innerHTML = '<p class="small">העמדה שלכם</p><p class="big">' + esc(v.st || '') + '</p>' +
         '<div class="snorder" id="bro"><small>תגידו בקול:</small><p id="brt"></p></div>' +

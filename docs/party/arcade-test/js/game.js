@@ -2722,6 +2722,7 @@
   S.space_board.twist = function () {
     var self = this;
     musicCut(); AR.son = 1; snNew(); this.van = now();
+    Array.prototype.forEach.call(ov.children, function (d) { d.style.transition = 'opacity 1s'; d.style.opacity = '0.25'; });
     G.phase = 'son_van'; snPub();
     for (var i = 0; i < 12; i++) SFX.hum(1.2 + i * 0.33);
     at(this.van - t0 + 6600, function () { go('son_rant'); });
@@ -3201,7 +3202,7 @@
     enter: function () {
       AR.son = 2; AR.over = 1; AR.game = null; save();
       _sbEnter.call(this);
-      G.phase = 'board'; pub({ rank: this.rank.slice(0, 60), last: '', over: 1, real: 1 });
+      var rk = this.rank.slice(0, 60); setTimeout(function () { if (curName === 'son_board') { G.phase = 'board'; pub({ rank: rk, last: '', over: 1, real: 1 }); } }, 700);
       var tt = ov.querySelector('.atitle'); if (tt) { tt.textContent = 'הטבלה הסופית (הפעם באמת)'; tt.style.fontSize = '26px'; }
       this.els = Array.prototype.slice.call(ov.children);
       var names = rankAll().map(function (p) { return nm(p); });
