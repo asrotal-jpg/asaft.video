@@ -14,7 +14,7 @@
   if (Q.get('r1')) CFG.r1Max = +Q.get('r1');
   if (Q.get('r2')) CFG.r2Max = +Q.get('r2');
   var DEMO = Q.has('demo');
-  var db = DEMO ? fakeDb() : SFDB(CFG.db);
+  var db = DEMO ? fakeDb() : SFDB(CFG.db, { mux: true });
 
   var W = 768, H = 432, K = 2, SFOOT = 414, BARY = 250, PLATEY = 282, FRONT = 418, BACK = 392;
   var stage = document.getElementById('stage'), cv = document.getElementById('cv'), ov = document.getElementById('ov');

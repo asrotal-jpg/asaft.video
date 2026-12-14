@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var BASE = 'https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app/test';
-  var db = SFDB(BASE);
+  var db = SFDB(BASE, { mux: true });
   var SKIN = ['#F1C7A0', '#E0A877', '#C68A5A', '#8D5A3B', '#F5D6BA', '#B07548'];
   var HAIR = ['#2B1A10', '#5A3A1E', '#C9A04A', '#111111', '#8A2E1E', '#6B6B6B', '#D96FA5'];
   function face(i) {

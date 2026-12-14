@@ -15,7 +15,47 @@
     if (val === null || val === undefined) delete cur[last]; else cur[last] = val;
     return root;
   }
-  window.SFDB = function (base) {
+  function getAt(root, path) {
+    var keys = String(path || '').split('/').filter(Boolean), cur = root;
+    for (var i = 0; i < keys.length; i++) { if (!cur || typeof cur !== 'object') return null; cur = cur[keys[i]]; }
+    return cur === undefined ? null : cur;
+  }
+  function norm(p) { return '/' + String(p || '').split('/').filter(Boolean).join('/'); }
+  function overlap(a, b) { return a === b || a === '/' || b === '/' || a.indexOf(b + '/') === 0 || b.indexOf(a + '/') === 0; }
+  /* one shared stream per server: a browser keeps only six open connections to one host,
+     so a TV with many listeners would leave none for its own writes */
+  var MUX = window.__SFMUX || (window.__SFMUX = {});
+  function mux(base) {
+    if (MUX[base]) return MUX[base];
+    var m = { tree: null, ready: false, subs: [], es: null };
+    function fire(changed) {
+      m.subs.slice().forEach(function (s) {
+        if (!s.live || !changed.some(function (c) { return overlap(c, s.p); })) return;
+        try { s.cb(getAt(m.tree, s.p)); } catch (e) { console.error(e); }
+      });
+    }
+    function open() {
+      m.es = new EventSource(base + '/.json');
+      m.es.onerror = function () { m.subs.forEach(function (s) { if (s.live && s.onErr) s.onErr(); }); };
+      m.es.addEventListener('put', function (e) {
+        var d = JSON.parse(e.data); m.tree = setAt(m.tree, d.path, d.data); m.ready = true; fire([norm(d.path)]);
+      });
+      m.es.addEventListener('patch', function (e) {
+        var d = JSON.parse(e.data), pre = d.path === '/' ? '' : d.path, ch = [];
+        Object.keys(d.data || {}).forEach(function (k) { m.tree = setAt(m.tree, pre + '/' + k, d.data[k]); ch.push(norm(pre + '/' + k)); });
+        m.ready = true; fire(ch);
+      });
+    }
+    m.listen = function (p, cb, onErr) {
+      var s = { p: norm(p), cb: cb, onErr: onErr, live: true };
+      m.subs.push(s);
+      if (!m.es) open();
+      else if (m.ready) setTimeout(function () { if (s.live) cb(getAt(m.tree, s.p)); }, 0);
+      return { close: function () { s.live = false; m.subs = m.subs.filter(function (x) { return x !== s; }); } };
+    };
+    return (MUX[base] = m);
+  }
+  window.SFDB = function (base, opt) {
     base = String(base).replace(/\/+$/, '');
     var url = function (p) { return base + '/' + String(p).replace(/^\/+|\/+$/g, '') + '.json'; };
     function req(method, p, data) {
@@ -45,7 +85,7 @@
       put: function (p, d) { return req('PUT', p, d); },
       patch: function (p, d) { return req('PATCH', p, d); },
       del: function (p) { return req('DELETE', p); },
-      listen: listen
+      listen: opt && opt.mux ? function (p, cb, onErr) { return mux(base).listen(p, cb, onErr); } : listen
     };
   };
   /* cyrb53: a small non-cryptographic hash, used to tell a phone "this one is yours" */
