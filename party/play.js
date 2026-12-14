@@ -491,7 +491,7 @@
       if (!G.done) { html('<div class="secret">' + esc(G.text) + '</div><p class="big">סופרים כוסות…</p>' + look()); return; }
       if (mineW) { buzz([100, 60, 100]); sfx('dr|' + G.did, function (a) { a.lose(); }); }
       html('<div class="secret">' + esc(G.text) + '</div>' +
-        (w.length ? '<div class="ofaces">' + w.map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div><p class="big">' + (mineW ? '🍹 זה את/ה! לגימה!' : w.map(function (p) { return esc(nameOf(p)); }).join(' ו') + ' שותים!') + '</p>'
+        (w.length ? '<div class="ofaces">' + w.map(function (p) { return '<img class="px" data-h="' + esc(p) + '" alt="">'; }).join('') + '</div><p class="big">' + (mineW ? '🍹 זה את/ה! לגימה!' : w.map(function (p) { return esc(nameOf(p)); }).join(' ו') + (w.length > 1 ? ' שותים!' : ' שותה!')) + '</p>'
           : '<p class="big">אף אחד לא נבחר</p>') + (toArr(G.maj).indexOf(me.id) >= 0 ? '<p>הצבעת כמו הרוב</p>' + ptsHtml(20) : '') + look());
     }
     else return false;

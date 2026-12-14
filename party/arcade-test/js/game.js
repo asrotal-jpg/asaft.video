@@ -2081,7 +2081,7 @@
   }
   /* the evening runs by itself: every screen that isn't a countdown moves on after a short pause.
      Boot and the lobby wait for Asaf (space or his phone). ?manual turns this off. */
-  var SELF = !Q.has('manual'), SELF_WAIT = { boot: 1, lobby: 1 }, SELF_HOLD = { drink_rev: 9000, end: 9000, scores: 7000, board: 7000, reveal: 6000, freveal: 6000 };
+  var SELF = !Q.has('manual'), SELF_WAIT = { boot: 1, lobby: 1 }, SELF_HOLD = { drink_rev: 20000, end: 9000, scores: 7000, board: 7000, reveal: 6000, freveal: 6000 };
   function autoStep(t, self) {
     if (!cur || cur.timed || help) return;
     if (self && SELF_WAIT[curName]) return;
