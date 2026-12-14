@@ -1672,7 +1672,7 @@
       pub({ wid: this.wid, faces: this.faces, sched: this.sched, lead: lead, secs: s, ends: Date.now() + s * 1000 + lead });
       if (whackSub) whackSub.close();
       whackSub = db.listen('whack/' + this.wid, function (v) { self.recv(v || {}); });
-      el('asub', 'פרצוף מקבוצה אחרת <b dir="ltr">+10</b><br>חבר/ה לקבוצה <b dir="ltr">−20</b><br>אסף <b dir="ltr">+50</b>', 'top:70px;left:8px;right:auto;width:140px;text-align:right;font-size:12px');
+      el('asub', 'פרצוף מקבוצה אחרת <b dir="ltr">+10</b><br>חבר/ה לקבוצה <b dir="ltr">−20</b><br>אסף <b dir="ltr">+50</b>', 'top:70px;left:8px;right:auto;width:150px;text-align:right;font-size:12px;background:rgba(18,11,46,.88);padding:6px 8px;border:2px solid #000');
       if (DEMO) {
         var mine = {};
         demoLoop('whack_go', 160, function () {
