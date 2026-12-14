@@ -234,6 +234,13 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
   var Q = new URLSearchParams(location.search);
   var MOCK = Q.has('mock');
+  /* ?debug shows what the cutout did, for testing on a phone */
+  function diag(t) {
+    if (!Q.has('debug')) return;
+    var el = document.getElementById('diag');
+    if (!el) { el = document.createElement('pre'); el.id = 'diag'; el.style.cssText = 'position:fixed;left:0;bottom:0;right:0;max-height:40%;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.appendChild(el); }
+    el.textContent += t + '\n';
+  }
   if (Q.get('db')) DB = Q.get('db');
   if (Q.get('mp')) MP = Q.get('mp');
   /* the multiclass model tells hair and face apart from clothes, pillows and walls */
@@ -312,7 +319,8 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
           return v.mp.ImageSegmenter.createFromOptions(v.files, opts('CPU'));
         });
       }).then(function (s) { return { s: s, kind: kind }; })
-        .catch(function (e) { console.warn('segmenter unavailable: ' + kind, e); return null; });
+        .then(function (x) { diag(kind + ' ready'); return x; })
+        .catch(function (e) { console.warn('segmenter unavailable: ' + kind, e); diag(kind + ' failed: ' + e); return null; });
     };
     segP = { bin: make(MODEL, 'bin') };
     /* start the big one after the small one, so the quick fallback is never stuck behind it */
@@ -343,7 +351,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
       }
       if (res.close) res.close(); else ms.forEach(function (m) { if (m.close) m.close(); });
       return out;
-    } catch (e) { console.warn('segment failed', e); return null; }
+    } catch (e) { console.warn('segment failed', e); diag('segment failed (' + seg.kind + '): ' + e); return null; }
   }
   /* keep the biggest piece (the head), and fill holes inside it (eyes, teeth, glare) */
   function tidy(a, W, H) {
@@ -465,6 +473,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     if (mask) {
       var td = tidy(alpha, W, H);
       /* a head should fill a good part of the oval; if not, the model missed: try the next one */
+      diag((seg.kind) + ': head fills ' + Math.round(100 * td.n / ovalN) + '% of the oval');
       if (td.n < ovalN * 0.25) return null;
       for (var j0 = 0; j0 < W * H; j0++) {
         var yy0 = (j0 / W) | 0, xx0 = j0 % W, ex0 = (xx0 + 0.5 - W / 2) / (W / 2), ey0 = (yy0 + 0.5 - H / 2) / (H / 2);
@@ -564,6 +573,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     pickSeg().then(function (segs) {
       var head = null;
       for (var si = 0; si < segs.length && !head; si++) head = makeHead(segs[si]);
+      diag('segmenters ready: ' + segs.map(function (x) { return x.kind; }).join(',') + (head ? '' : ' -> oval only'));
       if (!head) head = makeHead(null);
       if (!head) { modal('לא מצאנו פנים', 'נסו תמונה אחרת, עם הפנים קדימה ובאור טוב.'); return; }
       me.head = head; store.set('head', me.head);
