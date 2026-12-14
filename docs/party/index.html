@@ -238,7 +238,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   function diag(t) {
     if (!Q.has('debug')) return;
     var el = document.getElementById('diag');
-    if (!el) { el = document.createElement('pre'); el.id = 'diag'; el.style.cssText = 'position:fixed;left:0;bottom:0;right:0;max-height:40%;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.appendChild(el); }
+    if (!el) { el = document.createElement('pre'); el.id = 'diag'; el.style.cssText = 'position:fixed;left:0;bottom:0;right:0;max-height:40%;overflow:auto;margin:0;padding:6px;background:#000c;color:#0f0;font:11px monospace;z-index:99;direction:ltr;text-align:left;white-space:pre-wrap'; document.body.appendChild(el); el.textContent = 'cutout v6\n'; }
     el.textContent += t + '\n';
   }
   if (Q.get('db')) DB = Q.get('db');
