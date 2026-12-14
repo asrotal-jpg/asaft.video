@@ -47,9 +47,10 @@
   function each(f) { bots.forEach(function (b, i) { f(b, i); }); }
   setInterval(function () { each(function (b) { FB.put('present/' + b.id, Date.now()); }); }, 60000);
   each(function (b, i) { later(1500 + i * 700, function () { FB.put('present/' + b.id, Date.now()); }); });
+  var latest = null; FB.listen('game', function (g) { latest = g; });
   FB.listen('game', function (g) {
     if (!g || !g.phase) return;
-    var ph = g.phase, id = ph + '|' + (g.mqid || g.qid || g.wid || g.hid || g.did || g.jid || g.fid || (g.bout && g.bout.id) || '');
+    var ph = g.phase, id = ph + '|' + (g.mqid || g.qid || g.wid || g.hid || g.did || g.jid || g.fid || g.eid || g.lid || g.bid || (g.bout && g.bout.id) || '');
     if (seen[id]) return; seen[id] = 1; stopLoops();
     var dur = Math.max(2000, (g.ends || 0) - (g.at || 0) - 1500);
     if (ph === 'menu') each(function (b) { later(800 + Math.random() * dur * 0.7, function () { var ok = arr(g.games).filter(function (x) { return !x.off; }); if (ok.length) FB.put('votes/' + g.mqid + '/' + b.id, rnd(ok).k); }); });
@@ -81,6 +82,35 @@
     else if (ph === 'space_fly' || ph === 'space_dodge') {
       var sq = 0, jv = {};
       loops.push(setInterval(function () { sq++; each(function (b) { if (Math.random() < 0.35) jv[b.id] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round((Math.random() * 2 - 1) * 4) / 4]; FB.put('joy/' + g.jid + '/' + b.id, (jv[b.id] || [0, 0]).concat([sq])); }); }, 1200));
+    }
+    else if (ph === 'son_escape') {
+      var ec = {}, need = g.need || 25;
+      each(function (b) {
+        (function tick() {
+          var gg = latest || g; if (!gg || gg.eid !== g.eid || gg.phase !== 'son_escape') return;
+          if ((ec[b.id] || 0) < need) {
+            if (!gg.look) { ec[b.id] = (ec[b.id] || 0) + 1; FB.put('esc/' + g.eid + '/' + b.id, ec[b.id]); }
+            else if (Math.random() < 0.1 && ec[b.id]) { ec[b.id] = 0; FB.put('esc/' + g.eid + '/' + b.id, 0); }
+          }
+          later(400 + Math.random() * 500, tick);
+        })();
+      });
+    }
+    else if (ph === 'son_lock') {
+      var own = g.own || {};
+      loops.push(setInterval(function () { var b = rnd(bots), o = arr(own[b.id]); if (o.length) FB.put('door/' + g.lid + '/' + b.id, [rnd(o), Date.now()]); }, 1200));
+    }
+    else if (ph === 'son_bridge') {
+      var bsq = {};
+      loops.push(setInterval(function () {
+        each(function (b) {
+          if (Math.random() > 0.33) return;
+          var all = FB.getAt('brg/' + g.bid) || {}, mine = all[b.id]; if (!mine) return;
+          var labs = arr(mine.c), k = Math.floor(Math.random() * 4);
+          Object.keys(all).forEach(function (q) { var o = all[q]; if (o && o.to === b.id && Math.random() < 0.6) { var i = labs.indexOf(o.w); if (i >= 0) k = i; } });
+          bsq[b.id] = (bsq[b.id] || 0) + 1; FB.put('brp/' + g.bid + '/' + b.id, [k, bsq[b.id]]);
+        });
+      }, 1000));
     }
     else if (ph === 'space_final') {
       var hd = {};
