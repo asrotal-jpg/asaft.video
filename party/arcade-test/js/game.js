@@ -2867,8 +2867,8 @@
       var n = Math.max(1, this.ids.length), self = this, best = null;
       [2.4, 2.1, 1.8, 1.6, 1.4, 1.2, 1.05, 0.9, 0.8].some(function (u) {
         var bw = 26 * u, bh = 44 * u, gap = Math.max(6, 5 * u), per = function (w) { return Math.max(1, Math.floor((w + gap) / (bw + gap))); };
-        var top = 76, bot = H - 14 - bh, caps = [per(W - 290), per(W - 110)], rowsY = [top, bot];
-        if (caps[0] + caps[1] < n && bot - top >= 2 * bh + 24) { var mid = Math.max(top + bh + 12, 164); if (mid + bh + 12 <= bot) { caps = [caps[0], per(W - 110), caps[1]]; rowsY = [top, mid, bot]; } }
+        var top = 76, bot = H - 14 - bh, caps = [per(W - 290), per(W - 150)], rowsY = [top, bot];
+        if (caps[0] + caps[1] < n && bot - top >= 2 * bh + 24) { var mid = Math.max(top + bh + 12, 164); if (mid + bh + 12 <= bot) { caps = [caps[0], per(W - 150), caps[1]]; rowsY = [top, mid, bot]; } }
         if (caps.reduce(function (a, c) { return a + c; }, 0) >= n) { best = { u: u, bw: bw, bh: bh, gap: gap, caps: caps, rowsY: rowsY }; return true; }
         return false;
       });
@@ -2911,7 +2911,7 @@
       /* the exit, on the right wall */
       var ex = W - 34, ey = Math.round(H * 0.5) - 6;
       sR(ex, ey - 46, 24, 96, '#2A3A40', '#FF2E4D', 3);
-      snTxt('יציאה', ex - 34, ey, 16, '#FFF4E0');
+      snTxt('יציאה', ex + 12, ey - 60, 15, '#FFF4E0');
       /* the son at his console, top right, seen from above */
       var sx = W - 170, sy = 128;
       sR(sx - 62, 72, 124, 38, '#5F574F', '#000', 3);
@@ -3116,38 +3116,48 @@
   var BR_ST = ['מנועים', 'מגנים', 'ניווט', 'חמצן', 'תקשורת', 'כבידה', 'נשק', 'מזגן', 'מטבחון', 'שירותים', 'רדאר', 'טורבו', 'הגה', 'בלמים', 'מצברים', 'תאורה', 'דיסקו', 'קפה',
     'אנטנה', 'מעליות', 'חימום מושבים', 'וויפי', 'מגבים', 'צופר', 'מצלמות', 'מחסן חטיפים', 'מים חמים', 'ספה', 'רמקולים', 'מיחזור', 'אזעקה', 'דלתות', 'חלונות', 'צינורות',
     'מחשב ראשי', 'מדפסת', 'גינה בחלל', 'כביסה', 'אינטרקום', 'מכונת גלידה', 'חניה', 'מראות'];
-  var BR_BT = ['פלאפל טורבו', 'כפתור הבננה', 'מנוף הקצפת', 'מתג סבתא', 'הכרוב הקוונטי', 'הדולפין העצוב', 'ידית החומוס', 'גלגלת הפיצה', 'כפתור הפינגווין', 'מתג הגמבה',
-    'דוושת הדובדבן', 'נורת השניצל', 'מנוף הקרמבו', 'כפתור הטחינה', 'ידית החתול', 'מתג הבמבה', 'חוגת הפלפל', 'כפתור האבטיח', 'מנוף המטאטא', 'ידית הגרב', 'כפתור הפופקורן',
-    'מתג הקקטוס', 'חוגת הסופגנייה', 'כפתור הברווז', 'מנוף הנעל', 'דוושת הבורקס', 'כפתור השקשוקה', 'מתג הלמה', 'ידית התירס', 'כפתור הקרפדה', 'חוגת הדונאט', 'מנוף הצנון',
-    'כפתור החלזון', 'מתג הפודינג', 'ידית הקטשופ', 'מתג הענן', 'כפתור הספגטי', 'חוגת הלימון', 'ידית הפרה', 'כפתור הדינוזאור הקטן'];
+  var BR_B = ['פלאפל טורבו', 'כפתור הבננה', 'הדולפין העצוב', 'כפתור הפינגווין', 'נורת השניצל', 'כפתור הטחינה', 'כפתור האבטיח', 'כפתור הפופקורן', 'כפתור הברווז', 'כפתור השקשוקה', 'כפתור הקרפדה', 'כפתור החלזון', 'כפתור הספגטי', 'כפתור הדינוזאור', 'כפתור הבורקס', 'כפתור הדובדבן'];
+  var BR_K = ['הכרוב הקוונטי', 'חוגת הפלפל', 'חוגת הסופגנייה', 'חוגת הדונאט', 'חוגת הלימון', 'גלגלת הפיצה', 'חוגת החומוס', 'חוגת התירס'];
+  var BR_S = ['מתג סבתא', 'מתג הגמבה', 'מתג הבמבה', 'מתג הקקטוס', 'מתג הלמה', 'מתג הפודינג', 'מתג הענן', 'מתג החתול'];
+  var BR_L = ['מנוף הקצפת', 'מנוף הקרמבו', 'מנוף המטאטא', 'מנוף הנעל', 'מנוף הצנון', 'ידית הגרב', 'ידית הקטשופ', 'ידית הפרה'];
+  function brPick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function brSay(w) { return w.t === 'k' ? 'לסובב את ' + w.n + ' ל-' + w.v : w.t === 's' ? (w.v ? 'להדליק את ' : 'לכבות את ') + w.n : w.t === 'l' ? 'למשוך את ' + w.n + ' עד הסוף' : (w.v === 2 ? 'ללחוץ פעמיים על ' : 'ללחוץ על ') + w.n; }
   var BR_YELL = ['תשחררו אותי!!', 'אבא היה נותן לי לנהוג!', 'זה המיניוואן של אמא!!', 'הכרוב הקוונטי לא ככה!!', 'אני אספר לאמא!!'];
   S.son_bridge = Object.assign({}, timed, {
     enter: function () {
       var s = secs(60), self = this; this.startT(s);
       this.bid = SN.id + '-b'; var ids = this.ids = shuffle(presentIds()), n = ids.length;
-      this.need = Math.max(6, n * 2); this.got = 0; this.st = {}; this.bt = {}; this.tg = {}; this.want = {}; this.cnt = {}; this.flash = {}; this.seq = {}; this.lit = {}; this.endAt = 0;
+      this.need = Math.max(6, n * 2); this.got = 0; this.st = {}; this.bt = {}; this.tg = {}; this.want = {}; this.cnt = {}; this.flash = {}; this.seq = {}; this.lit = {}; this.kv = {}; this.lastB = {}; this.endAt = 0;
       var sts = shuffle(BR_ST);
-      ids.forEach(function (p, i) { self.st[p] = sts[i] || ('עמדה ' + (i + 1)); self.bt[p] = shuffle(BR_BT).slice(0, 4); self.tg[p] = ids[(i + 1) % n]; self.cnt[p] = 0; });
+      ids.forEach(function (p, i) { self.st[p] = sts[i] || ('עמדה ' + (i + 1)); var bb = shuffle(BR_B); self.bt[p] = shuffle([{ n: bb[0], t: 'b' }, { n: bb[1], t: 'b' }, { n: brPick(BR_K), t: 'k' }, Math.random() < 0.5 ? { n: brPick(BR_S), t: 's' } : { n: brPick(BR_L), t: 'l' }]); self.kv[p] = {}; self.lastB[p] = {}; self.tg[p] = ids[(i + 1) % n]; self.cnt[p] = 0; });
       ids.forEach(function (p) { self.order(p); });
-      snOff(); snListen('brp/' + this.bid, function (v) { v = v || {}; Object.keys(v).forEach(function (p) { var a = toArr(v[p]); if (a[1] != null && a[1] !== self.seq[p]) { self.seq[p] = a[1]; self.press(p, +a[0]); } }); });
+      snOff(); snListen('brp/' + this.bid, function (v) { v = v || {}; Object.keys(v).forEach(function (p) { var a = toArr(v[p]); if (a[1] != null && a[1] !== self.seq[p]) { self.seq[p] = a[1]; self.press(p, +a[0], +a[2] || 0); } }); });
       G.phase = 'son_bridge'; this.ext = { snid: SN.id, bid: this.bid, need: this.need, got: 0, secs: s, ends: Date.now() + s * 1000 };
       pub(this.ext);
       this.yell = new Typer(BR_YELL, 45); this.yi = 0; this.lay();
       this.nextYell = now() + 3000;
       snMusic('bridge');
-      if (DEMO) demoLoop('son_bridge', 700, function () { var p = ids[Math.floor(Math.random() * n)]; var giver = ids.filter(function (g) { return self.tg[g] === p; })[0]; var k = giver && Math.random() < 0.6 ? self.bt[p].indexOf(self.want[giver]) : Math.floor(Math.random() * 4); self.press(p, k); });
+      if (DEMO) demoLoop('son_bridge', 700, function () { var p = ids[Math.floor(Math.random() * n)]; var giver = ids.filter(function (g) { return self.tg[g] === p; })[0], w = giver && self.want[giver]; if (w && Math.random() < 0.6) { self.press(p, w.k, w.t === 'l' ? 1 : w.v); if (w.t === 'b' && w.v === 2) self.press(p, w.k, 1); } else self.press(p, Math.floor(Math.random() * 4), 1); });
     },
     order: function (g) {
-      var tg = this.tg[g], opts = this.bt[tg].filter(function (b) { return b !== this.want[g]; }, this), w = opts[Math.floor(Math.random() * opts.length)];
-      this.want[g] = w;
-      var o = tg === g ? 'תלחצו בעצמכם על ' + w : 'תגידו ל' + snFirst(tg) + ': ללחוץ על ' + w;
-      db.put('brg/' + this.bid + '/' + g, { st: this.st[g], c: this.bt[g], o: o, to: tg, tn: snFirst(tg), w: w, n: this.cnt[g] }).catch(function () {});
+      var tg = this.tg[g], old = this.want[g], ks = [0, 1, 2, 3].filter(function (k) { return !old || k !== old.k; }), k = ks[Math.floor(Math.random() * ks.length)], c = this.bt[tg][k], cur = this.kv[tg][k] || 0;
+      var v = c.t === 'k' ? [0, 1, 2, 3, 4, 5].filter(function (x) { return x !== cur; })[Math.floor(Math.random() * 5)] : c.t === 's' ? 1 - cur : c.t === 'l' ? 1 : (Math.random() < 0.4 ? 2 : 1);
+      var w = this.want[g] = { k: k, n: c.n, t: c.t, v: v }, say = brSay(w);
+      var o = tg === g ? 'תעשו בעצמכם: ' + say : 'תגידו ל' + snFirst(tg) + ': ' + say;
+      db.put('brg/' + this.bid + '/' + g, { st: this.st[g], c: this.bt[g], o: o, to: tg, tn: snFirst(tg), w: say, n: this.cnt[g] }).catch(function () {});
     },
-    press: function (p, k) {
-      if (this.done || !this.bt[p]) return;
-      var lab = this.bt[p][k], self = this, t = now(), hit = null;
-      this.ids.forEach(function (g) { if (!hit && self.tg[g] === p && self.want[g] === lab) hit = g; });
-      if (!hit) { SFX.fizz(); this.flash[p] = [t, 0]; return; }
+    press: function (p, k, val) {
+      if (this.done || !this.bt[p] || !this.bt[p][k]) return;
+      var c = this.bt[p][k], self = this, t = now(), hit = null, dbl = false;
+      if (c.t === 'k' || c.t === 's') this.kv[p][k] = val;
+      if (c.t === 'b') { dbl = t - (this.lastB[p][k] || 0) < 1300; this.lastB[p][k] = dbl ? 0 : t; }
+      var pend = false;
+      this.ids.forEach(function (g) {
+        var w = self.want[g]; if (hit || self.tg[g] !== p || !w || w.k !== k) return;
+        var ok = c.t === 'b' ? (w.v === 2 ? dbl : true) : c.t === 'l' ? val === 1 : val === w.v;
+        if (ok) hit = g; else if (c.t === 'b' && w.v === 2) pend = true;
+      });
+      if (!hit) { if (c.t !== 'k' && !pend) { SFX.fizz(); this.flash[p] = [t, 0]; } return; }
       this.got++; this.cnt[hit]++; this.lit[hit] = (this.lit[hit] || 0) + 1; this.lit[p] = (this.lit[p] || 0) + 1;
       addPts(hit === p ? [p] : [hit, p], 10);
       this.flash[p] = [t, 1]; this.flash[hit] = [t, 1]; SFX.coin();

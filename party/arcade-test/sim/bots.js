@@ -106,9 +106,10 @@
         each(function (b) {
           if (Math.random() > 0.33) return;
           var all = FB.getAt('brg/' + g.bid) || {}, mine = all[b.id]; if (!mine) return;
-          var labs = arr(mine.c), k = Math.floor(Math.random() * 4);
-          Object.keys(all).forEach(function (q) { var o = all[q]; if (o && o.to === b.id && Math.random() < 0.6) { var i = labs.indexOf(o.w); if (i >= 0) k = i; } });
-          bsq[b.id] = (bsq[b.id] || 0) + 1; FB.put('brp/' + g.bid + '/' + b.id, [k, bsq[b.id]]);
+          var ctl = arr(mine.c), k = Math.floor(Math.random() * 4), v = 1, two = false;
+          Object.keys(all).forEach(function (q) { var o = all[q]; if (o && o.to === b.id && Math.random() < 0.6) { ctl.forEach(function (c, i) { if (o.w && o.w.indexOf(c.n) >= 0) { k = i; var m = /ל-(\d)/.exec(o.w); v = m ? +m[1] : /לכבות/.test(o.w) ? 0 : 1; two = /פעמיים/.test(o.w); } }); } });
+          bsq[b.id] = (bsq[b.id] || 0) + 1; FB.put('brp/' + g.bid + '/' + b.id, [k, bsq[b.id], v]);
+          if (two) { var id = b.id; later(300, function () { bsq[id]++; FB.put('brp/' + g.bid + '/' + id, [k, bsq[id], 1]); }); }
         });
       }, 1000));
     }

@@ -595,6 +595,15 @@
       '.snbtn{min-height:84px;padding:8px 6px;border-radius:12px;border:4px solid #000;color:#fff;font:800 19px/1.2 Rubik,sans-serif;text-shadow:2px 2px 0 #000;box-shadow:0 5px 0 #000;touch-action:manipulation}' +
       '.snbtn:active,.snbtn.on{transform:translateY(4px);box-shadow:0 1px 0 #000;filter:brightness(1.3)}' +
       '.snbtn.bad{animation:snk .15s linear 2}' +
+      '.snctl{min-height:118px;border-radius:12px;border:4px solid #000;box-shadow:0 5px 0 #000;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;touch-action:none}' +
+      '.snctl small{font:800 14px Rubik,sans-serif;color:#fff;text-shadow:1px 1px 0 #000;text-align:center}' +
+      '.sndial{position:relative;width:84px;height:84px;border-radius:50%;background:#22163E;border:4px solid #00E5D4;touch-action:manipulation}' +
+      '.sndial span{position:absolute;transform:translate(-50%,-50%);font:800 12px Rubik,sans-serif;color:#fff}' +
+      '.sndial i{position:absolute;left:50%;top:50%;width:5px;height:30px;margin-left:-2.5px;background:#FFD23F;transform-origin:50% 0;border:1px solid #000}' +
+      '.sndial b{position:absolute;left:0;right:0;top:56%;text-align:center;font:800 14px Rubik,sans-serif;color:#39FF14}' +
+      '.snsw{width:92px;height:46px;border-radius:24px;background:#3A2030;border:4px solid #000;position:relative;margin-top:14px;touch-action:manipulation}.snsw i{position:absolute;top:3px;right:3px;width:32px;height:32px;border-radius:50%;background:#C2C3C7;border:3px solid #000;transition:right .12s}' +
+      '.snsw em{position:absolute;top:-22px;left:0;right:0;text-align:center;font:800 13px Rubik,sans-serif;font-style:normal;color:#fff;text-shadow:1px 1px 0 #000}.snsw.on{background:#39FF14}.snsw.on i{right:51px;background:#fff}' +
+      '.snlev{position:relative;width:34px;height:84px;border-radius:8px;background:#1B1838;border:4px solid #000;touch-action:none}.snlev i{position:absolute;bottom:0;left:-12px;width:50px;height:22px;border-radius:6px;background:#FFD23F;border:3px solid #000}' +
       '.snbag{position:relative;width:100%;height:78vh;border:4px solid #000;border-radius:14px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}' +
       '.snbag img{position:absolute;inset:-6%;width:112%;height:112%;image-rendering:pixelated;animation:snb 2.6s ease-in-out infinite alternate}' +
       '.snbag p{position:relative;font:800 22px Rubik,sans-serif;color:#F3DDBE;text-shadow:2px 2px 0 #000;margin:0 0 18px;text-align:center}' +
@@ -695,28 +704,45 @@
   /* 3. take the bridge: your station; the order on your phone is for someone else */
   function liveBridge(k) {
     sonCss();
-    var bid = G.bid, cur = null, seq = 0, lastN = -1, COLS = ['#E8173A', '#1E8BE0', '#E0559A', '#F08A12'];
+    var bid = G.bid, cur = null, seq = 0, lastN = -1, COLS = ['#E8173A', '#1E8BE0', '#E0559A', '#F08A12'], st = {};
     html('<div class="gbar"><p class="ask">שלב 3: משתלטים על החללית</p><div class="timer" id="at"></div></div>' +
       '<div id="brw" class="snwide"><p class="big">מתחברים לעמדה...</p></div><div class="spbar snwide"><b id="pb" style="width:0"></b></div>');
     function two(s) { var w = String(s).split(' '); if (w.length < 2) return esc(s); var h = Math.ceil(w.length / 2); return esc(w.slice(0, h).join(' ')) + '<br>' + esc(w.slice(h).join(' ')); }
+    function send(i, v) { seq++; api('PUT', 'brp/' + bid + '/' + me.id, [i, seq, v]).catch(function () {}); }
+    function ctlHtml(c, i) {
+      var col = COLS[i % 4];
+      if (c.t === 'k') return '<div class="snctl" style="background:' + col + '"><div class="sndial" data-i="' + i + '">' + [0, 1, 2, 3, 4, 5].map(function (n) { var a = (-210 + n * 48) * Math.PI / 180; return '<span style="left:' + (50 + Math.cos(a) * 44) + '%;top:' + (50 + Math.sin(a) * 44) + '%">' + n + '</span>'; }).join('') + '<i id="nd' + i + '"></i><b id="nv' + i + '">0</b></div><small>' + esc(c.n) + '</small></div>';
+      if (c.t === 's') return '<div class="snctl" style="background:' + col + '"><div class="snsw" data-i="' + i + '" id="sw' + i + '"><i></i><em>כבוי</em></div><small>' + esc(c.n) + '</small></div>';
+      if (c.t === 'l') return '<div class="snctl" style="background:' + col + '"><div class="snlev" data-i="' + i + '"><i id="lv' + i + '"></i></div><small>' + esc(c.n) + ' ⬆</small></div>';
+      return '<button class="snbtn" data-i="' + i + '" style="background:' + col + '">' + two(c.n) + '</button>';
+    }
     function build(v) {
+      var cs = toArr(v.c);
       $('brw').innerHTML = '<div class="snst"><h3>העמדה שלך: ' + esc(v.st || '') + '</h3>' +
         '<div class="snord" id="bro"><small id="brh"></small><p id="brt"></p></div>' +
-        '<div class="snbtns">' + toArr(v.c).map(function (c, i) { return '<button class="snbtn" data-k="' + i + '" style="background:' + COLS[i % 4] + '">' + two(c) + '</button>'; }).join('') + '</div></div>' +
-        '<p class="small">צועקים את ההוראה בחדר. רק מי שזו העמדה שלו יכול ללחוץ.</p>';
-      Array.prototype.forEach.call(view.querySelectorAll('.snbtn'), function (b) {
-        b.addEventListener('pointerdown', function (ev) {
-          ev.preventDefault(); seq++; buzz(20); b.classList.add('on'); setTimeout(function () { b.classList.remove('on'); }, 250);
-          api('PUT', 'brp/' + bid + '/' + me.id, [+b.getAttribute('data-k'), seq]).catch(function () {});
-        });
+        '<div class="snbtns">' + cs.map(ctlHtml).join('') + '</div></div>' +
+        '<p class="small">צועקים את ההוראה בחדר. רק מי שזו העמדה שלו יכול לבצע.</p>';
+      cs.forEach(function (c, i) {
+        var e = view.querySelector('[data-i="' + i + '"]'); if (!e) return;
+        if (c.t === 'b') e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); buzz(20); e.classList.add('on'); setTimeout(function () { e.classList.remove('on'); }, 200); send(i, 1); });
+        if (c.t === 'k') { st[i] = 0; e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); st[i] = (st[i] + 1) % 6; buzz(10); $('nd' + i).style.transform = 'rotate(' + (-300 + st[i] * 48) + 'deg)'; $('nv' + i).textContent = st[i]; send(i, st[i]); }); $('nd' + i).style.transform = 'rotate(-300deg)'; }
+        if (c.t === 's') { st[i] = 0; e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); st[i] = 1 - st[i]; buzz(30); e.classList.toggle('on', !!st[i]); e.querySelector('em').textContent = st[i] ? 'דלוק' : 'כבוי'; send(i, st[i]); }); }
+        if (c.t === 'l') {
+          var hdl = $('lv' + i), y0 = null, h = 0, fired = false;
+          e.addEventListener('pointerdown', function (ev) { ev.preventDefault(); y0 = ev.clientY; h = e.clientHeight - hdl.offsetHeight; fired = false; try { e.setPointerCapture(ev.pointerId); } catch (x) {} });
+          e.addEventListener('pointermove', function (ev) { if (y0 == null) return; var d = clamp01((y0 - ev.clientY) / h); hdl.style.bottom = (d * 100 * h / e.clientHeight) + '%'; if (d > 0.85 && !fired) { fired = true; buzz([30, 30, 60]); send(i, 1); } });
+          var up = function () { y0 = null; hdl.style.bottom = '0%'; };
+          e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up);
+        }
       });
     }
+    function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
     var sub = db.listen('brg/' + bid + '/' + me.id, function (v) {
       if (!v || !v.st) return;
       if (!cur) build(v);
       cur = v; var o = $('bro');
-      $('brh').textContent = v.to === me.id ? 'תלחצו בעצמכם:' : 'תגידו ל' + (v.tn || '') + ':';
-      $('brt').textContent = v.w ? 'ללחוץ על ' + v.w : (v.o || '');
+      $('brh').textContent = v.to === me.id ? 'תעשו בעצמכם:' : 'תגידו ל' + (v.tn || '') + ':';
+      $('brt').textContent = v.w || v.o || '';
       if (lastN >= 0 && (v.n || 0) > lastN) { buzz([60, 40, 60]); o.classList.add('ok'); setTimeout(function () { o.classList.remove('ok'); }, 700); }
       lastN = v.n || 0;
     });
