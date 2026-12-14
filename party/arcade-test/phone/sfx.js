@@ -2,6 +2,8 @@
    when the TV plays), chiptune effects made in code, and a mute button that the phone remembers. */
 (function () {
   'use strict';
+  /* iPhone: play through the ring/silent switch, like a video would */
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   var KEY = 'sf2_mute';
   var muted = false; try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
   var AC = null, master = null, music = null, musicOK = true, wanted = false, resume = false;

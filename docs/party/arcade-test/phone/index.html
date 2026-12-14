@@ -232,6 +232,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   <canvas class="px fighter" id="fc2" width="128" height="150"></canvas>
   <div class="panel c">
     <p>נתראה במסיבה. אל תספרו לאף אחד מה כתבתם.</p>
+    <p class="small">כשהמשחק יתחיל בטלוויזיה, הטלפון הזה יעבור אליו לבד.</p>
     <p class="small">רוצים לשנות משהו? אפשר לחזור לכאן עד המסיבה.</p>
   </div>
   <button class="btn alt" id="again">לעדכן את הפרטים</button>
@@ -255,7 +256,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
 </div>
 
 <script>(function(){var P=window.parent;if(!P||P===window||!P.FAKEFB)return;window.fetch=P.FAKEFB.fetch;window.EventSource=P.FAKEFB.EventSource;var m=P.SIM_ME;try{localStorage.setItem("sf2_id",m.id);localStorage.setItem("sf2_name",m.name);localStorage.setItem("sf2_group",m.group);localStorage.setItem("sf2_head",m.head);localStorage.setItem("sf2_done","1");}catch(e){}})();</script>
-<script src="sfx.js"></script>
+<script src="sfx.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -273,6 +274,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     el.textContent += t + '\n';
   }
   if (Q.get('db')) DB = Q.get('db');
+  /* ?test: a separate corner of the server for rehearsals, and its own sign-up on this phone */
+  var TEST = Q.has('test'); if (TEST) DB += '/test';
+  /* the rehearsal locks its secrets with a separate test key, so the party's own key never needs to leave its place */
+  if (TEST) PUB = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA++Ompj29VeoS82rtApdQwXbyK/nHuMLUV/YHnTJF+A/go5pnoXoJAAO4KAnqWtrVpOarjnwX8zfykzI4gr/yy3Rr5/xm8EGJtddZPP+qpagiLuTBo1tDucqKdj2O6i6Fgui29tevbFQS9y4XJLo3oV213KeFZQlk7VAHkrSpRZxO/9aAJAmpmcIOnDNXA8rii7aE6bdH3og3PRrcX5OqjXvDkjNQWsmk0ooAnAZcn1y2//+Q4o0oUY40TrDTCgirgc1qJyrpD1U5ylJIOt5iZwlL0zfaKPVm/voSxFV2Av+94psGIreVpGz+OPPsHFgSQP2SL/saVgRII/ImzwoeqQIDAQAB';
   if (Q.get('mp')) MP = Q.get('mp');
   /* the multiclass model tells hair and face apart from clothes, pillows and walls */
   var MODEL_MC = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
@@ -280,9 +285,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   if (Q.get('mc')) MODEL_MC = Q.get('mc');
 
   var $ = function (id) { return document.getElementById(id); };
+  if (TEST) { var tb = document.createElement('div'); tb.textContent = 'גרסת בדיקה'; tb.style.cssText = 'position:fixed;top:0;left:0;z-index:98;padding:3px 9px;background:#FFE14A;color:#1A0F2E;font:700 12px system-ui,sans-serif;border-bottom-right-radius:8px'; document.body.appendChild(tb); }
   var store = {
-    get: function (k) { try { return localStorage.getItem('sf2_' + k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem('sf2_' + k, v); } catch (e) {} }
+    get: function (k) { try { return localStorage.getItem((TEST ? 'sft_' : 'sf2_') + k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem((TEST ? 'sft_' : 'sf2_') + k, v); } catch (e) {} }
   };
   var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head'), raw: null };
   if (!me.id) {
@@ -743,7 +749,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   else if (store.get('done') === '1' && me.head) { show('s-done'); drawFighter($('fc2')); }
 })();
 </script>
-<script src="db.js"></script>
-<script src="play.js"></script>
+<script src="db.js?v=6"></script>
+<script src="play.js?v=5"></script>
 </body>
 </html>
