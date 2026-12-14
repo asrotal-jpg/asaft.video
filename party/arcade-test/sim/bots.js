@@ -45,7 +45,7 @@
   each(function (b, i) { later(1500 + i * 700, function () { FB.put('present/' + b.id, Date.now()); }); });
   FB.listen('game', function (g) {
     if (!g || !g.phase) return;
-    var ph = g.phase, id = ph + '|' + (g.mqid || g.qid || g.wid || g.hid || g.did || (g.bout && g.bout.id) || '');
+    var ph = g.phase, id = ph + '|' + (g.mqid || g.qid || g.wid || g.hid || g.did || g.jid || g.fid || (g.bout && g.bout.id) || '');
     if (seen[id]) return; seen[id] = 1; stopLoops();
     var dur = Math.max(2000, (g.ends || 0) - (g.at || 0) - 1500);
     if (ph === 'menu') each(function (b) { later(800 + Math.random() * dur * 0.7, function () { var ok = arr(g.games).filter(function (x) { return !x.off; }); if (ok.length) FB.put('votes/' + g.mqid + '/' + b.id, rnd(ok).k); }); });
@@ -74,5 +74,14 @@
     }
     else if (ph === 'half_go') each(function (b) { later(1500 + Math.random() * dur * 0.8, function () { FB.put('votes/' + g.hid + '/' + b.id, { l: rnd(arr(g.L)), r: rnd(arr(g.R)) }); }); });
     else if (ph === 'drink_go') each(function (b) { later(800 + Math.random() * dur * 0.8, function () { var f = arr(g.faces).filter(function (p) { return p !== b.id; }); FB.put('votes/' + g.did + '/' + b.id, rnd(f)); }); });
+    else if (ph === 'space_fly' || ph === 'space_dodge') {
+      var sq = 0, jv = {};
+      loops.push(setInterval(function () { sq++; each(function (b) { if (Math.random() < 0.35) jv[b.id] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round((Math.random() * 2 - 1) * 4) / 4]; FB.put('joy/' + g.jid + '/' + b.id, (jv[b.id] || [0, 0]).concat([sq])); }); }, 1200));
+    }
+    else if (ph === 'space_final') {
+      var hd = {};
+      each(function (b) { later(1000 + Math.random() * 6000, function () { hd[b.id] = 1; FB.put('hold/' + g.fid + '/' + b.id, Date.now()); }); });
+      loops.push(setInterval(function () { each(function (b) { if (hd[b.id]) FB.put('hold/' + g.fid + '/' + b.id, Date.now()); }); }, 2000));
+    }
   });
 })();
