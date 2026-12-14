@@ -9,6 +9,7 @@
     voteSecs: 30, mixSecs: 45, finalSecs: 30, r1Max: 10, r2Max: 5, hp: 2, musicVol: 0.5
   }, window.SF_CONFIG || {});
   if (Q.get('db')) CFG.db = Q.get('db');
+  if (Q.has('test')) CFG.db = CFG.db.replace(/\/+$/, '') + '/test';
   if (Q.get('secs')) CFG.voteSecs = CFG.mixSecs = CFG.finalSecs = +Q.get('secs');
   if (Q.get('r1')) CFG.r1Max = +Q.get('r1');
   if (Q.get('r2')) CFG.r2Max = +Q.get('r2');
@@ -2054,6 +2055,13 @@
   }
   function arListen(onErr) {
     db.listen('host/pid', function (v) { if (v && v !== HOST) { HOST = v; cache = {}; if (G.phase !== 'boot') pub(G.extra); } }, onErr);
+    /* backup: until the remote link says who Asaf is, a guest who signed up as "אסף טל" is him */
+    var hostSet = false;
+    db.listen('host/pid', function (v) { if (v) hostSet = true; }, function () {});
+    setInterval(function () {
+      if (hostSet) return;
+      Object.keys(P).forEach(function (k) { if (!hostSet && P[k].name.replace(/\s+/g, ' ') === 'אסף טל' && HOST !== k) { HOST = k; cache = {}; if (G.phase !== 'boot') pub(G.extra); } });
+    }, 2000);
     var lastCmd = null;
     db.listen('host/cmd', function (v) { var t = v && v.t; if (lastCmd !== null && t && t !== lastCmd) hostCmd(v.c); lastCmd = t || 0; }, onErr);
   }
