@@ -328,7 +328,8 @@
   function ptsLine() { return '<p class="small">הנקודות שלך הערב: <b dir="ltr">' + myPts() + '</b></p>'; }
   function faceBtn(p, cls) { return '<button class="face' + (cls ? ' ' + cls : '') + '" data-p="' + esc(p) + '"><img class="px" data-h="' + esc(p) + '" alt=""><span>' + esc(first(nameOf(p))) + '</span></button>'; }
   var aTick = null, aKey = '';
-  function aStop() { clearInterval(aTick); aTick = null; }
+  var aUpd = null, aOff = null;
+  function aStop() { clearInterval(aTick); aTick = null; aUpd = null; if (aOff) { var f = aOff; aOff = null; f(); } }
   function aTimer(k) {
     var el = $('at'); if (!el) return 0;
     var l = G.paused ? null : leftOf(k);
@@ -341,16 +342,18 @@
 
   /* screens with a button to press: drawn once per round, then only updated */
   function renderArcadeLive() {
-    var ph = G.phase, id = ph === 'menu' ? G.mqid : ph === 'sumo_go' ? G.bout && G.bout.id : ph === 'whack_go' ? G.wid : ph === 'half_go' ? G.hid : ph === 'drink_go' ? G.did : null;
+    var ph = G.phase, id = ph === 'menu' ? G.mqid : ph === 'sumo_go' ? G.bout && G.bout.id : ph === 'whack_go' ? G.wid : ph === 'half_go' ? G.hid : ph === 'drink_go' ? G.did : ph === 'space_fly' || ph === 'space_dodge' ? G.jid : ph === 'space_final' ? G.fid : null;
     if (!id) return false;
     var k = ph + '|' + id;
-    if (k === aKey) return true;
+    if (k === aKey) { if (aUpd) aUpd(); return true; }
     aKey = k; last = ''; aStop();
     if (ph === 'menu') liveMenu(k);
     else if (ph === 'sumo_go') liveSumo(k);
     else if (ph === 'whack_go') liveWhack(k);
     else if (ph === 'half_go') liveHalf(k);
     else if (ph === 'drink_go') liveDrink(k);
+    else if (ph === 'space_final') liveHold(k);
+    else liveJoy(k);
     return true;
   }
   function liveMenu(k) {
@@ -456,8 +459,103 @@
     aTick = setInterval(function () { aTimer(k); }, 250); aTimer(k);
   }
 
+
+  /* ---------- the secret space finale ---------- */
+  var spCss = false;
+  function spaceCss() {
+    if (spCss) return; spCss = true;
+    var st = document.createElement('style');
+    st.textContent = '.spglitch{animation:spg .18s steps(2) infinite;position:relative}' +
+      '@keyframes spg{0%{transform:translate(3px,-2px);filter:hue-rotate(90deg)}50%{transform:translate(-4px,2px);filter:invert(1)}100%{transform:translate(2px,3px)}}' +
+      '.sperr{font:800 28px monospace;color:#39FF14;text-shadow:3px 0 #FF2BD6,-3px 0 #29ADFF}' +
+      '.spflash{position:fixed;inset:0;background:#fff;pointer-events:none;z-index:99;animation:spf .9s ease-out forwards}@keyframes spf{from{opacity:.9}to{opacity:0}}' +
+      '.joy{position:relative;width:min(78vw,300px);height:min(78vw,300px);margin:10px auto;border-radius:50%;background:radial-gradient(circle,#2A2440 55%,#1A1530);border:4px solid #000;box-shadow:0 0 0 3px #29ADFF;touch-action:none}' +
+      '.joy i{position:absolute;left:50%;top:50%;width:34%;height:34%;margin:-17% 0 0 -17%;border-radius:50%;background:#FF2BD6;border:4px solid #000;box-shadow:inset -6px -6px 0 rgba(0,0,0,.25)}' +
+      '.hold{width:min(70vw,260px);height:min(70vw,260px);margin:12px auto;border-radius:50%;background:#2A2440;border:5px solid #000;box-shadow:0 0 0 4px #FFD23F;color:#FFF4E0;font:800 26px Rubik,sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}' +
+      '.hold.on{background:#39FF14;color:#000;box-shadow:0 0 0 4px #39FF14,0 0 40px #39FF14}' +
+      '.boom{width:100%;padding:26px 10px;border-radius:16px;border:5px solid #000;background:#5F574F;color:#C2C3C7;font:800 30px Rubik,sans-serif}' +
+      '.boom.ready{background:#FF2E4D;color:#FFF;animation:spb .5s infinite alternate}@keyframes spb{to{transform:scale(1.04);box-shadow:0 0 30px #FF2E4D}}' +
+      '.spbar{height:16px;border:3px solid #000;background:#2A2440;margin:8px 0}.spbar b{display:block;height:100%;background:#FFD23F}';
+    document.head.appendChild(st);
+  }
+  function spFlash() { var d = document.createElement('div'); d.className = 'spflash'; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1000); }
+  function liveJoy(k) {
+    spaceCss();
+    var jid = G.jid, own = G.mode === 'own', cur = [0, 0], sent = null, seq = 0, lastSend = 0;
+    html('<div class="gbar"><p class="ask">' + (own ? 'החללית שלך' : 'כולם מנווטים ביחד') + '</p><div class="timer" id="at"></div></div>' +
+      '<div class="joy" id="joy"><i id="knob"></i></div>' +
+      '<p class="small">' + (own ? 'גוררים לכל כיוון. מתחמקים מהביצים הירוקות, והחללית יורה לבד.' : 'גוררים לכיוון שהחללית צריכה לזוז. החללית כבדה, אז תזיזו מוקדם.') + '</p>');
+    var pad = $('joy'), knob = $('knob'), down = false;
+    function setFrom(ev) {
+      var r = pad.getBoundingClientRect(), R = r.width / 2, dx = (ev.clientX - r.left - R) / (R * 0.8), dy = (ev.clientY - r.top - R) / (R * 0.8);
+      var m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+      knob.style.transform = 'translate(' + Math.round(dx * R * 0.6) + 'px,' + Math.round(dy * R * 0.6) + 'px)';
+      cur = [Math.round(dx * 4) / 4, Math.round(dy * 4) / 4];
+    }
+    function release() { down = false; cur = [0, 0]; knob.style.transform = ''; send(true); }
+    function send(force) {
+      var t = Date.now(), moving = cur[0] || cur[1], changed = !sent || sent[0] !== cur[0] || sent[1] !== cur[1];
+      if (!changed && !(moving && t - lastSend > 1500)) return;
+      if (!force && t - lastSend < 240) return;
+      sent = cur.slice(); lastSend = t; seq = (seq + 1) % 1000;
+      api('PUT', 'joy/' + jid + '/' + me.id, [cur[0], cur[1], seq]).catch(function () { sent = null; });
+    }
+    pad.addEventListener('pointerdown', function (ev) { ev.preventDefault(); down = true; try { pad.setPointerCapture(ev.pointerId); } catch (e) {} setFrom(ev); buzz(10); send(); });
+    pad.addEventListener('pointermove', function (ev) { if (down) setFrom(ev); });
+    pad.addEventListener('pointerup', release); pad.addEventListener('pointercancel', release);
+    aTick = setInterval(function () { aTimer(k); send(); }, 120); aTimer(k);
+    aOff = function () { if (cur[0] || cur[1]) api('PUT', 'joy/' + jid + '/' + me.id, [0, 0, -1]).catch(function () {}); };
+  }
+  function liveHold(k) {
+    spaceCss();
+    var fid = G.fid, host = isHostId(me.id), on = false, lastSend = 0;
+    if (host) {
+      html('<div class="gbar"><p class="ask">כפתור ההשמדה</p><div class="timer" id="at"></div></div>' +
+        '<p>כולם מחזיקים אצבע על הטלפון. כשמגיעים ל-80%, הכפתור נדלק.</p><div class="spbar"><b id="pb" style="width:0"></b></div><p class="big" id="pt" dir="ltr">0%</p>' +
+        '<button class="boom" id="boom">השמדה עצמית 💥</button>');
+      $('boom').addEventListener('click', function () { buzz([60, 40, 120]); api('PUT', 'host/cmd', { c: 'boom', t: Date.now() }).catch(function () {}); });
+      aUpd = function () {
+        var pc = G.pct || 0; $('pb').style.width = pc + '%'; $('pt').textContent = pc + '%';
+        var b = $('boom'), was = b.classList.contains('ready'); b.classList.toggle('ready', !!G.ready);
+        if (G.ready && !was) { buzz([100, 50, 100]); spFlash(); }
+      };
+      aUpd();
+      aTick = setInterval(function () { aTimer(k); }, 250); aTimer(k);
+      return;
+    }
+    html('<div class="gbar"><p class="ask">מחזיקים ביחד!</p><div class="timer" id="at"></div></div>' +
+      '<div class="hold" id="hold">שימו אצבע</div><p class="small">לא לעזוב! כשכמעט כולם מחזיקים, אסף יכול ללחוץ על ההשמדה.</p><div class="spbar"><b id="pb" style="width:0"></b></div>');
+    var pad = $('hold');
+    function put(v) { lastSend = Date.now(); api('PUT', 'hold/' + fid + '/' + me.id, v).catch(function () { lastSend = 0; }); }
+    pad.addEventListener('pointerdown', function (ev) { ev.preventDefault(); try { pad.setPointerCapture(ev.pointerId); } catch (e) {} if (on) return; on = true; pad.classList.add('on'); pad.textContent = 'מחזיקים!'; buzz(30); put(Date.now()); });
+    var off = function () { if (!on) return; on = false; pad.classList.remove('on'); pad.textContent = 'שימו אצבע'; put(0); };
+    pad.addEventListener('pointerup', off); pad.addEventListener('pointercancel', off);
+    aUpd = function () { $('pb').style.width = (G.pct || 0) + '%'; };
+    aUpd();
+    aTick = setInterval(function () { aTimer(k); if (on && Date.now() - lastSend > 2000) put(Date.now()); }, 250); aTimer(k);
+    aOff = function () { if (on) put(0); };
+  }
+  function renderSpace(ph) {
+    spaceCss();
+    if (ph === 'space_glitch') {
+      buzz([200, 80, 300, 80, 500]); spFlash(); setTimeout(spFlash, 1400);
+      html('<div class="spglitch"><p class="sperr">ERROR // 0xDEAD</p><p class="big">הארקייד לא מגיב...</p></div>' + look());
+      setTimeout(function () { var e = view.querySelector('.spglitch'); if (e) e.classList.remove('spglitch'); }, 6000);
+    }
+    else if (ph === 'space_intro') { buzz([400]); spFlash(); html('<p class="huge">🌀</p><p class="big">נשאבתם לחלל!</p><p>מישהו רוצה לדבר איתכם...</p>' + look()); }
+    else if (ph === 'space_brief') html('<p class="small">המשחק הסודי</p><p class="big">' + esc(G.he || '') + '</p><div class="panel c"><p>' + esc(G.txt || '') + '</p></div>' +
+      (G.stage === 3 && isHostId(me.id) ? '<p><b>אסף, אצלך יופיע כפתור ההשמדה.</b></p>' : '') + look());
+    else if (ph === 'space_win') {
+      sfx('spw|' + G.spid, function (a) { a.win(); }); buzz([100, 50, 100, 50, 300]); spFlash();
+      html('<p class="huge">💥🌍</p><p class="big">הצלתם את העולם!</p>' + ptsHtml((G.pts || {})[me.id] || 0) + ptsLine() + look());
+    }
+    else return false;
+    return true;
+  }
+
   /* screens to look at */
   function renderArcade(ph) {
+    if (/^space_/.test(ph)) return renderSpace(ph);
     var b = G.bout || {};
     if (ph === 'ride') html('<p class="huge">🚌</p><p class="big">יוצאים למסיבה!</p>' + look());
     else if (ph === 'arrive') html('<p class="huge">🎉</p><p class="big">הגענו!</p>' + look());

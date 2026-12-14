@@ -2093,6 +2093,477 @@
   wireAudio();
 
 
+
+  /* ================================================== THE SECRET SPACE FINALE
+     Opens by itself once every game has been played. The arcade glitches, a wormhole sucks
+     everyone into space, and Asaf the zombie nazi alien dinosaur from space gives a speech.
+     Stage 1: one big ship, steered by the average of all the joysticks.
+     Stage 2: every player flies their own ship, dodges eggs and shoots the boss.
+     Stage 3: everyone holds a finger on the phone; at 80% Asaf's phone can press self-destruct.
+     Phones send joy/{jid}/{pid} = [dx, dy] (steps of 0.25, only on change) and hold/{fid}/{pid} = time or 0. */
+  var SP = null, joySub = null, holdSub = null;
+  var SP_LINES = [
+    'חחחח! סוף סוף נשאבתם לחלל שלי!',
+    'אני אסף. אבל לא האסף שאתם מכירים.',
+    'אני אסף הזומבי הנאצי החייזר הדינוזאור שחי בחלל!',
+    'בזמן שחגגתם, בניתי מכונה שתשתלט על כדור הארץ...',
+    '...ותבטל את כל ימי ההולדת. לתמיד!',
+    'אפילו האסף האמיתי לא יוכל לעצור אותי. חחחח!'
+  ];
+  function spaceDue() {
+    if (AR.space) return false;
+    var need = GK.filter(function (k) { return !(k === 'sf' && sfOff()); });
+    return need.length > 0 && need.every(function (k) { return (AR.played[k] || 0) >= 1; });
+  }
+  var _boardNext = S.board.next;
+  S.board.next = function () { if (spaceDue() || Q.has('space') && !AR.space) go('space_glitch'); else _boardNext.call(this); };
+
+  /* ----- sounds: files from Pixabay with synth fallbacks. No alarms, no real explosions. ----- */
+  Object.assign(SFX, {
+    sStatic: function () { if (!sfile('s_sp_static', 0.45)) for (var i = 0; i < 6; i++) noise(0.18, 0.2, 5000, i * 0.25); },
+    sPortal: function () { if (!sfile('s_sp_portal', 0.7)) tone(110, 2.5, 'sawtooth', 0.12, 880); },
+    sHurt: function () { if (!sfile('s_sp_hurt', 0.5)) tone(300, 0.15, 'square', 0.12, 90); },
+    sSplat: function () { if (!sfile('s_sp_splat', 0.5)) noise(0.2, 0.3, 900); },
+    sBoom: function () { if (!sfile('s_sp_boom', 0.7)) { noise(0.4, 0.4, 1200); tone(200, 0.4, 'square', 0.2, 50); } },
+    sPower: function () { if (!sfile('s_sp_powerup', 0.6)) [262, 330, 392, 523].forEach(function (f, i) { tone(f, 0.1, 'square', 0.1, 0, i * 0.07); }); },
+    sLaser: function () { if (!sfile('s_sp_laser', 0.5)) tone(1200, 0.2, 'square', 0.08, 200); },
+    sWin: function () { if (!sfile('s_sp_achieve', 0.7)) SFX.win(); },
+    pew: function () { tone(1500 + Math.random() * 300, 0.06, 'square', 0.025, 500); },
+    blab: function () { tone(220 + Math.floor(Math.random() * 7) * 70, 0.055, 'square', 0.07); }
+  });
+  function spMusic() { var e = document.getElementById('m_space'); playM(e && !e._bad ? 'space' : 'boss'); }
+  function musicOff() { if (music.cur) { var o = music.cur; music.cur = null; fade(o, 0, 600, function () { o.pause(); }); } }
+
+  /* ----- space drawing ----- */
+  var STARS = []; (function () { var r = 7; for (var i = 0; i < 140; i++) { r = (r * 9301 + 49297) % 233280; var a = r / 233280; r = (r * 9301 + 49297) % 233280; var b = r / 233280; r = (r * 9301 + 49297) % 233280; STARS.push([a * W, b * H, 1 + (r % 3), r % 5]); } })();
+  function spaceBg(t, speed) {
+    ctx.fillStyle = '#0B0620'; ctx.fillRect(0, 0, W, H);
+    var g = ctx.createRadialGradient(560, 120, 10, 560, 120, 260); g.addColorStop(0, 'rgba(255,43,214,0.22)'); g.addColorStop(1, 'rgba(255,43,214,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var g2 = ctx.createRadialGradient(150, 330, 10, 150, 330, 220); g2.addColorStop(0, 'rgba(41,173,255,0.18)'); g2.addColorStop(1, 'rgba(41,173,255,0)');
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+    STARS.forEach(function (s) {
+      var x = ((s[0] - (speed || 0) * t / 1000 * s[2] * 30) % W + W) % W;
+      ctx.fillStyle = s[3] === 0 ? '#FFE14A' : s[3] === 1 ? '#9FE8FF' : '#FFFFFF';
+      var tw = (Math.floor(t / 300 + s[0]) % 7) ? 1 : 0;
+      ctx.fillRect(Math.round(x), Math.round(s[1]), s[2] - (s[2] > 1 ? tw : 0) || 1, s[2] - (s[2] > 1 ? tw : 0) || 1);
+    });
+  }
+  function bossFrame(mode, talk) {
+    var core = mode === 'core';
+    if (talk) return A[core ? 'sb_core1' : talk > 1 ? 'sb_2' : 'sb_1'];
+    return A[core ? 'sb_core' : 'sb_0'];
+  }
+  var flashCache = {};
+  function whiteOf(im) {
+    if (!im) return null; var k = im.src.length + ':' + im.width; if (flashCache[k]) return flashCache[k];
+    var c = canvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, im.width, im.height);
+    return (flashCache[k] = c);
+  }
+  /* draws the boss with its feet at (cx, foot); returns where its mouth is */
+  function drawSpaceBoss(cx, foot, s, mode, talk, flash) {
+    var im = bossFrame(mode, talk); if (!im) return { x: cx, y: foot - 100 };
+    var w = im.width * s, h = im.height * s, x = Math.round(cx - w / 2), y = Math.round(foot - h);
+    ctx.drawImage(flash ? whiteOf(im) : im, x, y, w, h);
+    return { x: x + 24 * s, y: foot - (114 - 60) * s };
+  }
+  function shipFace(p, cx, cy, h) { var im = headImg(p, false), w = im.width * h / im.height; ctx.drawImage(im, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h)); }
+  function bigShip(x, y, ids, t) {
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y));
+    var P2 = function (pts, fill) { ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke(); };
+    for (var i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#FFD23F' : '#FF8A3D'; ctx.fillRect(-30 - i * 9 - (Math.floor(t / 60 + i) % 3) * 3, -6 + (i % 3) * 4, 8, 6); }
+    P2([[16, -34], [50, -66], [80, -30]], '#FF2E4D');
+    P2([[16, 34], [50, 66], [80, 30]], '#FF2E4D');
+    P2([[-14, 0], [20, -34], [200, -20], [250, 0], [200, 20], [20, 34]], '#C2C3C7');
+    ctx.fillStyle = '#5F574F'; ctx.fillRect(-10, -12, 12, 24);
+    var n = Math.min(ids.length, 7);
+    for (var k = 0; k < n; k++) {
+      var wx = 46 + k * 24;
+      ctx.beginPath(); ctx.ellipse(wx, 0, 11, 15, 0, 0, Math.PI * 2); ctx.fillStyle = '#BFEFFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(wx, 0, 10, 14, 0, 0, Math.PI * 2); ctx.clip(); shipFace(ids[k], wx, 1 + Math.sin(t / 200 + k) , 22); ctx.restore();
+    }
+    ctx.restore();
+  }
+  function miniShip(p, x, y, t, a) {
+    var tm = G.teams[p], col = TC[tm] ? TC[tm][0] : isHost(p) ? '#FFD23F' : '#FF77A8';
+    ctx.save(); ctx.globalAlpha = a == null ? 1 : a; ctx.translate(Math.round(x), Math.round(y));
+    ctx.fillStyle = Math.floor(t / 70) % 2 ? '#FFD23F' : '#FF8A3D'; ctx.fillRect(-7, 16, 4, 5); ctx.fillRect(3, 16, 4, 5);
+    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(18, 16); ctx.lineTo(0, 9); ctx.lineTo(-18, 16); ctx.closePath();
+    ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fillStyle = '#BFEFFF'; ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.clip(); shipFace(p, 0, 1, 19); ctx.restore();
+    if (isHost(p) && A.crown) ctx.drawImage(A.crown, -9, -32, 18, 12);
+    ctx.restore();
+  }
+  function egg(x, y) {
+    ctx.fillStyle = 'rgba(57,255,20,0.35)'; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 22, 4, 10);
+    ctx.beginPath(); ctx.ellipse(x, y, 9, 11, 0, 0, Math.PI * 2); ctx.fillStyle = '#39FF14'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(Math.round(x) - 4, Math.round(y) - 5, 3, 3);
+  }
+  function rock(x, y, r, seed, t) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t / 900 + seed);
+    ctx.beginPath(); for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, k = 0.75 + ((seed * 7 + i * 13) % 10) / 30; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * k, Math.sin(a) * r * k); }
+    ctx.closePath(); ctx.fillStyle = '#6B5A7A'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke();
+    ctx.fillStyle = '#4A3D58'; ctx.fillRect(-r * 0.4, -r * 0.3, r * 0.35, r * 0.3);
+    ctx.restore();
+  }
+  function bar(x, y, w, k, col, label) {
+    ctx.fillStyle = '#000'; ctx.fillRect(x - 3, y - 3, w + 6, 20); ctx.fillStyle = '#2A2440'; ctx.fillRect(x, y, w, 14);
+    ctx.fillStyle = col; ctx.fillRect(x, y, Math.round(w * clamp(k, 0, 1)), 14);
+  }
+  function boomFx(list, t) {
+    for (var i = list.length - 1; i >= 0; i--) {
+      var f = list[i], e = (t - f.t) / 1000; if (e > 0.6) { list.splice(i, 1); continue; }
+      for (var d = 0; d < 10; d++) { var a = d * 0.63 + f.s, sp = 60 + (d % 4) * 30; ctx.fillStyle = d % 3 ? (f.c || '#FFD23F') : '#FFFFFF'; ctx.fillRect(Math.round(f.x + Math.cos(a) * sp * e), Math.round(f.y + Math.sin(a) * sp * e), 5, 5); }
+    }
+  }
+  function present2() { return presentIds(); }
+  function joyListen(id) {
+    if (joySub) joySub.close(); SP.joy = {}; SP.joyT = {};
+    SP.joyS = {};
+    joySub = db.listen('joy/' + id, function (v) { v = v || {}; var t = now(); Object.keys(v).forEach(function (p) { var a = toArr(v[p]), sq = a[2]; if (SP.joyS[p] === sq && SP.joy[p]) return; SP.joyS[p] = sq; SP.joy[p] = [clamp(+a[0] || 0, -1, 1), clamp(+a[1] || 0, -1, 1)]; SP.joyT[p] = t; }); });
+  }
+  function joyOf(p) { var j = SP.joy[p]; return j && now() - (SP.joyT[p] || 0) < 6000 ? j : [0, 0]; }
+  function joyStop() { if (joySub) { joySub.close(); joySub = null; } }
+
+  /* ---------- 0. the arcade breaks ---------- */
+  S.space_glitch = {
+    hold: 99999,
+    enter: function () {
+      SP = { id: G.sid + '-sp' + (AR.n++), hits: {}, ps: {} }; AR.game = 'space'; save();
+      G.phase = 'space_glitch'; pub({ spid: SP.id });
+      musicOff(); SFX.sStatic();
+      var self = this; this.msg = 0;
+      at(1800, function () { self.msg = 1; el('atitle', 'ERROR // 0xDEAD', 'top:150px;font-family:monospace;color:#39FF14;font-size:34px'); });
+      at(3200, function () { self.msg = 2; el('asub', 'הארקייד לא מגיב...', 'top:200px;font-size:20px;color:#FF77A8'); SFX.sStatic(); });
+      at(6200, function () { go('space_intro'); });
+    },
+    draw: function (t) {
+      var e = t - t0, k = clamp(e / 5000, 0, 1);
+      bg('bg_room', 0.2 + k * 0.5);
+      /* torn slices and colour shift */
+      for (var i = 0; i < 6 + k * 14; i++) {
+        var y = Math.floor(Math.random() * H), h = 4 + Math.floor(Math.random() * 18), dx = Math.round((Math.random() - 0.5) * 60 * (0.3 + k));
+        try { ctx.drawImage(cv, 0, y, W, h, dx, y, W, h); } catch (x) {}
+      }
+      ctx.fillStyle = 'rgba(255,0,80,' + (0.06 + k * 0.1) + ')'; ctx.fillRect(Math.round(Math.sin(t / 40) * 6), 0, W, H);
+      ctx.fillStyle = 'rgba(0,255,220,' + (0.05 + k * 0.08) + ')'; ctx.fillRect(-Math.round(Math.sin(t / 37) * 6), 0, W, H);
+      for (var n = 0; n < 300 * k; n++) { ctx.fillStyle = Math.random() < 0.5 ? '#FFFFFF' : '#000000'; ctx.fillRect(Math.random() * W | 0, Math.random() * H | 0, 3, 3); }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; for (var yy = 0; yy < H; yy += 3) ctx.fillRect(0, yy, W, 1);
+    },
+    next: function () { go('space_intro'); }
+  };
+
+  /* ---------- 1. the wormhole and the speech ---------- */
+  S.space_intro = {
+    hold: 99999,
+    enter: function () {
+      G.phase = 'space_intro'; pub({ spid: SP.id });
+      SFX.sPortal(); this.li = -1; this.ch = 0; this.typing = false; this.bub = null; this.ids = shuffle(present2()).slice(0, 24);
+      var self = this, T = 4200;
+      SP_LINES.forEach(function (line, i) {
+        at(T, function () { self.say(i); });
+        T += 600 + line.length * 55 + 1500;
+      });
+      at(T, function () { go('space_brief', 1); });
+      at(3800, function () { spMusic(); });
+    },
+    say: function (i) {
+      this.li = i; this.ch = 0; this.typing = true; this.lastCh = now();
+      if (this.bub) this.bub.remove();
+      this.bub = el('sbub', '', '');
+    },
+    draw: function (t) {
+      var e = t - t0, self = this;
+      spaceBg(t, 0);
+      /* the wormhole: rings rushing out of the centre */
+      var cx = W / 2, cy = H / 2 - 10, fade = clamp(1 - (e - 3000) / 1200, 0, 1);
+      if (fade > 0) {
+        for (var r = 0; r < 14; r++) {
+          var ph = ((e / 900 + r / 14) % 1), rad = ph * ph * 520;
+          ctx.strokeStyle = r % 2 ? 'rgba(255,43,214,' + fade + ')' : 'rgba(41,173,255,' + fade + ')'; ctx.lineWidth = 2 + ph * 10;
+          ctx.beginPath(); ctx.ellipse(cx, cy, rad, rad * 0.62, e / 1500 + r, 0, Math.PI * 2); ctx.stroke();
+        }
+        this.ids.forEach(function (p, i) {
+          var k = clamp((e - i * 90) / 2400, 0, 1), a = i * 2.4 + k * 6, rad = (1 - k) * 330;
+          if (k < 1) head(p, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.62 + 20, 40 * (1 - k * 0.8), { nocrown: true, a: fade });
+        });
+        ctx.fillStyle = 'rgba(255,255,255,' + clamp((e - 2600) / 500, 0, 1) * fade + ')'; ctx.fillRect(0, 0, W, H);
+      }
+      if (e < 3000) return;
+      /* the boss floats in */
+      var bx = 560, foot = 420 - clamp(1 - (e - 3000) / 900, 0, 1) * -200 + Math.sin(t / 500) * 4;
+      var talk = 0;
+      if (this.typing) {
+        var line = SP_LINES[this.li], step = 55;
+        while (now() - this.lastCh > step && this.ch < line.length) {
+          this.ch++; this.lastCh += step;
+          if (line[this.ch - 1] !== ' ' && this.ch % 2) SFX.blab();
+          this.bub.textContent = line.slice(0, this.ch);
+        }
+        if (this.ch >= line.length) this.typing = false;
+        talk = this.typing && line[this.ch - 1] !== ' ' ? [1, 2, 1, 0][Math.floor(t / 70) % 4] : 0;
+      }
+      var m = drawSpaceBoss(bx, foot, 3, 'normal', talk);
+      if (this.bub) { this.bub.style.right = Math.round(W - m.x + 22) + 'px'; this.bub.style.bottom = Math.round(H - m.y - 24) + 'px'; }
+    },
+    next: function () { go('space_brief', 1); }
+  };
+
+  /* ---------- the card before each stage ---------- */
+  var BRIEF = {
+    1: { t: 'שלב 1: הטיסה', s: 'כולם מנווטים חללית אחת! החללית זזה לפי הממוצע של כל הג׳ויסטיקים בטלפונים. תתחמקו מהאסטרואידים.' },
+    2: { t: 'שלב 2: הקרב', s: 'לכל אחד חללית משלו עם הפרצוף שלו. מזיזים עם הג׳ויסטיק, מתחמקים מביצי הדינוזאור. החללית יורה לבד.' },
+    3: { t: 'שלב 3: ההשמדה', s: 'כולם שמים אצבע על הטלפון ומחזיקים! כשמחזיקים 80%, אסף האמיתי יכול ללחוץ על השמדה עצמית.' }
+  };
+  S.space_brief = {
+    hold: 7000,
+    enter: function (n) {
+      this.n = n; G.phase = 'space_brief'; pub({ spid: SP.id, stage: n, he: BRIEF[n].t, txt: BRIEF[n].s });
+      title(BRIEF[n].t, 120, 'font-size:38px;color:#39FF14');
+      sub(BRIEF[n].s, 190, 'left:120px;right:120px;font-size:17px;background:rgba(11,6,32,.85);padding:8px 12px;border:2px solid #000');
+      SFX.sPower();
+    },
+    draw: function (t) { spaceBg(t, 1); drawSpaceBoss(W - 90, 430, 2, this.n === 3 ? 'core' : 'normal', 0); },
+    next: function () { go(this.n === 1 ? 'space_fly' : this.n === 2 ? 'space_dodge' : 'space_final'); }
+  };
+
+  /* ---------- 2. stage 1: one ship, steered by everyone ---------- */
+  S.space_fly = Object.assign({}, timed, {
+    enter: function () {
+      var s = secs(40); this.startT(s);
+      this.jid = SP.id + '-j1'; joyListen(this.jid);
+      this.x = 120; this.y = H / 2; this.vx = 0; this.vy = 0; this.sh = 100; this.rocks = []; this.fx = []; this.nextRock = now() + 1200; this.hitT = 0; this.breaks = 0; this.lt = now();
+      this.ids = shuffle(present2()); if (HOST && this.ids.indexOf(HOST) > 0) { this.ids.splice(this.ids.indexOf(HOST), 1); this.ids.unshift(HOST); }
+      G.phase = 'space_fly'; pub({ spid: SP.id, jid: this.jid, mode: 'all', secs: s, ends: Date.now() + s * 1000 });
+      if (DEMO) { var self = this; demoLoop('space_fly', 400, function () { present2().forEach(function (p) { if (Math.random() < 0.5) { SP.joy[p] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round(((self.y < H / 2 ? 0.6 : -0.6) + Math.random() - 0.5) * 4) / 4]; SP.joyT[p] = now(); } }); }); }
+    },
+    avg: function () {
+      var ids = present2(), sx = 0, sy = 0, n = 0;
+      ids.forEach(function (p) { var j = joyOf(p); if (j[0] || j[1]) { sx += j[0]; sy += j[1]; } n++; });
+      return n ? [sx / n, sy / n] : [0, 0];
+    },
+    draw: function (t) {
+      var dt = Math.min(0.1, (t - this.lt) / 1000), self = this; this.lt = t;
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      spaceBg(t, 3);
+      if (!this.done && !this.paused) {
+        var a = this.avg();
+        /* heavy ship: the phones are a quarter second late, so it drifts rather than snaps */
+        this.vx += (a[0] * 260 - this.vx) * Math.min(1, dt * 2.2); this.vy += (a[1] * 220 - this.vy) * Math.min(1, dt * 2.2);
+        this.x = clamp(this.x + this.vx * dt, 40, W - 300); this.y = clamp(this.y + this.vy * dt, 90, H - 70);
+        if (t > this.nextRock) {
+          var big = Math.random() < 0.35;
+          this.rocks.push({ x: W + 40, y: 90 + Math.random() * (H - 150), r: big ? 34 : 18 + Math.random() * 10, v: 150 + Math.random() * 120, s: Math.random() * 6 });
+          this.nextRock = t + 650 + Math.random() * 700;
+        }
+        this.rocks.forEach(function (r) { r.x -= r.v * dt; });
+        this.rocks = this.rocks.filter(function (r) {
+          if (r.x < -60) return false;
+          var hx = clamp(r.x, self.x - 10, self.x + 240), hy = clamp(r.y, self.y - 24, self.y + 24);
+          if (Math.hypot(r.x - hx, r.y - hy) < r.r * 0.85) {
+            self.sh -= r.r > 30 ? 16 : 10; self.fx.push({ x: r.x, y: r.y, t: t, s: r.s, c: '#B9A7C9' }); shake = t; SFX.sBoom(); self.hitT = t;
+            if (self.sh <= 0) { self.breaks++; self.sh = 45; toast('המגן נשבר! מטעינים מחדש...'); SFX.sHurt(); }
+            return false;
+          }
+          return true;
+        });
+      }
+      this.rocks.forEach(function (r) { rock(r.x, r.y, r.r, r.s, t); });
+      var blink = t - this.hitT < 400 && Math.floor(t / 60) % 2;
+      if (!blink) bigShip(this.x, this.y, this.ids, t);
+      ctx.strokeStyle = 'rgba(41,173,255,' + (0.35 + 0.25 * Math.sin(t / 150)) + ')'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(this.x + 118, this.y, 150, 76, 0, 0, Math.PI * 2); ctx.stroke();
+      boomFx(this.fx, t);
+      ctx.restore();
+      bar(30, 404, 260, this.sh / 100, '#29ADFF');
+      num(String(Math.max(0, Math.round(this.sh))), 'd10w', 300, 404);
+      var av = this.avg(); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W - 92, 360, 72, 56); ctx.strokeStyle = '#FFF'; ctx.lineWidth = 2; ctx.strokeRect(W - 92, 360, 72, 56);
+      ctx.fillStyle = '#39FF14'; ctx.fillRect(Math.round(W - 56 + av[0] * 28) - 4, Math.round(388 + av[1] * 22) - 4, 8, 8);
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () {
+      joyStop();
+      var bonus = Math.max(10, Math.round(this.sh / 2) - this.breaks * 10);
+      SP.fly = bonus; present2().forEach(function (p) { SP.ps[p] = (SP.ps[p] || 0) + bonus; });
+      toast('שלב 1 עבר! +' + bonus + ' לכולם');
+      go('space_brief', 2);
+    }
+  });
+
+  /* ---------- 3. stage 2: everyone has a ship ---------- */
+  S.space_dodge = Object.assign({}, timed, {
+    enter: function () {
+      var s = secs(45), self = this; this.startT(s);
+      this.jid = SP.id + '-j2'; joyListen(this.jid);
+      this.ids = present2(); this.ships = {}; this.shots = []; this.eggs = []; this.fx = []; this.lt = now(); this.bx = W / 2; this.bdir = 1; this.bhit = 0;
+      var n = this.ids.length;
+      this.ids.forEach(function (p, i) { self.ships[p] = { x: 40 + (W - 80) * (i + 0.5) / n, y: 380 - (i % 3) * 14, vx: 0, vy: 0, ghost: 0, fire: now() + Math.random() * 600, hits: 0, got: 0 }; });
+      this.hp0 = this.hp = Math.max(40, n * 34); this.nextEgg = now() + 1500;
+      G.phase = 'space_dodge'; pub({ spid: SP.id, jid: this.jid, mode: 'own', secs: s, ends: Date.now() + s * 1000 });
+      if (DEMO) demoLoop('space_dodge', 500, function () { self.ids.forEach(function (p) { if (Math.random() < 0.4) { SP.joy[p] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round((Math.random() * 2 - 1) * 4) / 4]; SP.joyT[p] = now(); } }); });
+    },
+    draw: function (t) {
+      var dt = Math.min(0.1, (t - this.lt) / 1000), self = this; this.lt = t;
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      spaceBg(t, 0.6);
+      var run = !this.done && !this.paused;
+      if (run) {
+        this.bx += this.bdir * 70 * dt; if (this.bx > W - 140) this.bdir = -1; if (this.bx < 140) this.bdir = 1;
+        if (t > this.nextEgg) {
+          var tg = this.ships[this.ids[Math.floor(Math.random() * this.ids.length)]], sx = this.bx - 40 + Math.random() * 80;
+          var ang = Math.atan2((tg ? tg.y : 380) - 190, (tg ? tg.x : sx) - sx) + (Math.random() - 0.5) * 0.5;
+          this.eggs.push({ x: sx, y: 190, vx: Math.cos(ang) * 95, vy: Math.max(60, Math.sin(ang) * 95) });
+          this.nextEgg = t + Math.max(260, 1100 - this.ids.length * 25) * (0.7 + Math.random() * 0.6);
+        }
+      }
+      this.eggs.forEach(function (g) { if (run) { g.x += g.vx * dt; g.y += g.vy * dt; } });
+      var bossTop = 30, bossFoot = 200;
+      this.ids.forEach(function (p) {
+        var sh = self.ships[p]; if (!sh) return;
+        if (run) {
+          var j = joyOf(p);
+          sh.vx += (j[0] * 230 - sh.vx) * Math.min(1, dt * 3); sh.vy += (j[1] * 160 - sh.vy) * Math.min(1, dt * 3);
+          sh.x = clamp(sh.x + sh.vx * dt, 20, W - 20); sh.y = clamp(sh.y + sh.vy * dt, 250, 405);
+          if (t > sh.fire) { sh.fire = t + 520 + Math.random() * 120; self.shots.push({ x: sh.x, y: sh.y - 22, p: p }); }
+          if (t > sh.ghost) self.eggs = self.eggs.filter(function (g) {
+            if (Math.abs(g.x - sh.x) < 17 && Math.abs(g.y - sh.y) < 17) { sh.ghost = t + 3000; sh.got++; self.fx.push({ x: sh.x, y: sh.y, t: t, s: 1, c: '#39FF14' }); SFX.sSplat(); return false; }
+            return true;
+          });
+        }
+      });
+      this.eggs = this.eggs.filter(function (g) { return g.y < H + 20 && g.x > -20 && g.x < W + 20; });
+      if (run) {
+        var pewN = 0;
+        this.shots.forEach(function (s) { s.y -= 330 * dt; });
+        this.shots = this.shots.filter(function (s) {
+          if (s.y < bossFoot - 20 && s.y > bossTop && Math.abs(s.x - self.bx) < 70) {
+            self.hp--; self.bhit = t; var sh = self.ships[s.p]; if (sh) sh.hits++; if (Math.random() < 0.15) self.fx.push({ x: s.x, y: s.y, t: t, s: Math.random() * 6 }); pewN++;
+            return false;
+          }
+          return s.y > -10;
+        });
+        if (pewN && Math.random() < 0.5) SFX.pew();
+        if (this.hp <= 0) { this.hp = 0; this.finish(); }
+      }
+      drawSpaceBoss(this.bx, bossFoot + Math.sin(t / 400) * 5, 1.5, 'normal', 0, t - this.bhit < 60);
+      ctx.fillStyle = '#FFE14A'; this.shots.forEach(function (s) { ctx.fillRect(Math.round(s.x) - 2, Math.round(s.y) - 7, 4, 10); });
+      this.eggs.forEach(function (g) { egg(g.x, g.y); });
+      this.ids.forEach(function (p) { var sh = self.ships[p]; if (sh) miniShip(p, sh.x, sh.y, t, t < sh.ghost ? 0.35 + 0.2 * (Math.floor(t / 100) % 2) : 1); });
+      boomFx(this.fx, t);
+      ctx.restore();
+      bar(200, 10, 368, this.hp / this.hp0, '#FF2E4D');
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) this.finish();
+    },
+    over: function () {
+      joyStop(); var self = this, best = null, bv = -1;
+      this.ids.forEach(function (p) { var sh = self.ships[p]; var v = Math.min(80, sh.hits * 2); SP.ps[p] = (SP.ps[p] || 0) + v; SP.hits[p] = sh.hits; if (sh.hits > bv) { bv = sh.hits; best = p; } });
+      SP.best = best; SP.hpLeft = this.hp / this.hp0;
+      SFX.sBoom(); toast(this.hp <= 0 ? 'הבוס נפצע קשה!' : 'הבוס נפצע!');
+      go('space_brief', 3);
+    }
+  });
+
+  /* ---------- 4. stage 3: hold together, Asaf presses ---------- */
+  S.space_final = Object.assign({}, timed, {
+    enter: function () {
+      var s = secs(60), self = this; this.startT(s);
+      this.fid = SP.id + '-f'; this.hold = {}; this.k = 0; this.ready = false; this.pubAt = 0; this.pubK = -1; this.fails = 0; this.lt = now(); this.won = false; this.readyT = 0;
+      if (holdSub) holdSub.close();
+      this.seen = {};
+      holdSub = db.listen('hold/' + this.fid, function (v) { v = v || {}; var t = now(); Object.keys(v).forEach(function (p) { if (self.hold[p] !== v[p]) self.seen[p] = t; }); self.hold = v; });
+      G.phase = 'space_final'; pub({ spid: SP.id, fid: this.fid, ready: false, pct: 0, secs: s, ends: Date.now() + s * 1000 });
+      SP.boomTry = function () { self.tryBoom(); };
+      if (DEMO) demoLoop('space_final', 300, function () { var o = Object.assign({}, self.hold); self.need().forEach(function (p) { if (Math.random() < 0.3 || o[p]) { o[p] = Date.now(); self.seen[p] = now(); } }); self.hold = o; });
+    },
+    need: function () { return present2().filter(function (p) { return !isHost(p); }); },
+    pct: function () {
+      var ids = this.need(), h = this.hold, n = 0, T = Date.now();
+      var sn = this.seen, T2 = now(); ids.forEach(function (p) { if (+h[p] && T2 - (sn[p] || 0) < 6000) n++; });
+      return ids.length ? n / ids.length : 1;
+    },
+    tryBoom: function () {
+      if (this.done) return;
+      if (this.ready) { this.won = true; this.finish(); }
+      else { this.fails++; toast('לא מספיק אנשים מחזיקים!'); SFX.lose(); }
+    },
+    draw: function (t) {
+      var self = this, k = this.pct(); this.k += (k - this.k) * 0.15;
+      var ready = k >= 0.8;
+      if (ready !== this.ready || (Math.abs(k - this.pubK) >= 0.1 && t - this.pubAt > 1000)) {
+        this.ready = ready; this.pubAt = t; this.pubK = k; if (ready) { this.readyT = t; SFX.sPower(); }
+        pub(Object.assign({}, G.extra, { ready: ready, pct: Math.round(k * 100) }));
+      }
+      /* without Asaf at the party the room wins by holding three seconds at 80% */
+      if (ready && !this.done && (!HOST || !isPresent(HOST) || DEMO) && t - this.readyT > 3000) { this.won = true; this.finish(); }
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      spaceBg(t, 0.2);
+      var wob = Math.sin(t / (ready ? 40 : 300)) * (ready ? 4 : 2);
+      drawSpaceBoss(W / 2 + wob, 430, 2.4, 'core', 0, ready && Math.floor(t / 120) % 2);
+      ctx.restore();
+      var cx = 130, cy = 220, R = 78;
+      ctx.lineWidth = 16; ctx.strokeStyle = '#2A2440'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = ready ? '#39FF14' : '#FFD23F'; ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.k); ctx.stroke();
+      ctx.strokeStyle = '#FF2E4D'; ctx.lineWidth = 4; var a8 = -Math.PI / 2 + Math.PI * 2 * 0.8; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a8) * (R - 14), cy + Math.sin(a8) * (R - 14)); ctx.lineTo(cx + Math.cos(a8) * (R + 14), cy + Math.sin(a8) * (R + 14)); ctx.stroke();
+      num(String(Math.round(k * 100)), 'd14y', cx, cy - 14, 'center');
+      if (!this.lbl) { this.lbl = el('lbl', '', 'top:316px;left:40px;width:180px;font-size:15px'); el('atitle', 'שימו אצבע והחזיקו!', 'top:14px;font-size:26px'); }
+      this.lbl.innerHTML = ready ? '<span style="color:#39FF14">מוכן! אסף, לחץ!</span>' : 'צריך 80%';
+      var left = timerTick(this); timerNum(left);
+      if (!this.paused && left <= 0) { this.won = true; this.finish(); }
+    },
+    next: function () { this.won = true; this.finish(); },
+    over: function () {
+      if (holdSub) { holdSub.close(); holdSub = null; } SP.boomTry = null;
+      go('space_win');
+    }
+  });
+
+  /* ---------- 5. the boss explodes, the world is saved ---------- */
+  S.space_win = {
+    hold: 16000,
+    enter: function () {
+      var ids = present2();
+      ids.forEach(function (p) { SP.ps[p] = (SP.ps[p] || 0) + 100; });
+      Object.keys(SP.ps).forEach(function (p) { addPts([p], SP.ps[p]); });
+      AR.space = 1; save();
+      G.phase = 'space_win'; pub({ spid: SP.id, pts: SP.ps, best: SP.best || null, hits: SP.hits });
+      SFX.sBoom(); shake = now(); this.fx = []; this.ids = ids;
+      var self = this;
+      for (var i = 0; i < 9; i++) at(i * 260, function () { SFX.sBoom(); shake = now(); self.fx.push({ x: W / 2 - 80 + Math.random() * 160, y: 170 + Math.random() * 180, t: now(), s: Math.random() * 6 }); });
+      at(2600, function () { SFX.sWin(); el('atitle', 'הצלתם את העולם!', 'top:40px;font-size:40px;color:#39FF14'); });
+      at(4200, function () { el('atitle', 'מזל טוב אסף!', 'top:370px;font-size:34px;color:#FFE14A'); if (SP.best) sub('הכי הרבה פגיעות בבוס: ' + esc(nm(SP.best)), 96, 'font-size:16px'); });
+    },
+    draw: function (t) {
+      var e = t - t0;
+      ctx.save(); ctx.translate(shakeX(t), 0);
+      spaceBg(t, 0.4);
+      if (e < 2400) drawSpaceBoss(W / 2 + Math.sin(t / 30) * 6, 430 + e / 20, 2.4, 'core', 0, Math.floor(t / 80) % 2);
+      boomFx(this.fx, t);
+      if (e > 2300 && e < 2700) { ctx.fillStyle = 'rgba(255,255,255,' + (1 - (e - 2300) / 400) + ')'; ctx.fillRect(0, 0, W, H); }
+      ctx.restore();
+      if (e > 2600) {
+        var n = this.ids.length, cols = Math.min(n, 12), rows = Math.ceil(n / 12);
+        this.ids.forEach(function (p, i) {
+          var c = i % 12, r = Math.floor(i / 12), inRow = r < rows - 1 ? cols : n - r * 12;
+          var x = W / 2 + (c - (inRow - 1) / 2) * 58, y = 200 + r * 66 - Math.abs(Math.sin(t / 260 + i)) * 12;
+          head(p, x, y + 26, 48);
+        });
+        for (var d = 0; d < 40; d++) { var x2 = (d * 97 + t / 6 * (1 + d % 3)) % W, y2 = (d * 53 + t / 4 * (1 + d % 2)) % H; ctx.fillStyle = ['#FF2E4D', '#FFD23F', '#29ADFF', '#39FF14', '#FF77A8'][d % 5]; ctx.fillRect(x2 | 0, y2 | 0, 6, 6); }
+      }
+    },
+    next: function () { if (events.length) return; endGame('space', 'המשחק הסודי: הצלתם את העולם מאסף החייזר!'); }
+  };
+  SELF_HOLD.space_win = 16000; SELF_HOLD.space_brief = 9000;
+  var _hostCmd = hostCmd;
+  hostCmd = function (c) {
+    if (c === 'boom' && SP && SP.boomTry) SP.boomTry();
+    else if (c === 'space' && !/^space/.test(curName)) go('space_glitch');
+    else _hostCmd(c);
+  };
+
   /* ============================================================ demo mode (no phones, no server) */
   function fakeDb() {
     var ok = function () { return Promise.resolve(null); };
