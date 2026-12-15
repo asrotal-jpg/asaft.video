@@ -758,7 +758,7 @@
     else if (ph === 'son_bag') { buzz([400, 200, 400]); html('<div class="snbag"><img src="img/sn_bagp.png" alt=""><p>שמו לכם שקית על הראש...<br><span style="font-size:16px;color:#C9A878">נושמים. מחכים.</span></p></div>'); }
     else if (ph === 'son_brief') html('<p class="small">ההמשך הסודי</p><p class="big">' + esc(G.he || '') + '</p><div class="panel c"><p>' + esc(G.txt || '') + '</p></div>' + look());
     else if (ph === 'son_caught') { sfx('snc|' + G.snid, function (a) { a.win(); }); buzz([100, 50, 100]); html('<img class="px" src="img/sn_0.png" alt="" style="width:70px;height:163px"><p class="big">' + 'הבן במעצר!' + '</p>' + ptsLine() + look()); }
-    else if (ph === 'son_home') { spFlash(); html('<p class="huge">🌍</p><p class="big">טסים הביתה!</p>' + ptsLine() + look()); }
+    else if (ph === 'son_home') { spFlash(); html('<img class="px" src="img/sn_earth.png" alt="" style="width:120px;height:120px"><p class="big">טסים הביתה!</p>' + ptsLine() + look()); }
     else return false;
     return true;
   }

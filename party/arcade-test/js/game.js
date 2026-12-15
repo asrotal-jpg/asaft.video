@@ -3089,6 +3089,13 @@
     }
   });
 
+  /* pixel Earth (Africa, Europe and Israel facing us), with a blinking light where the party is */
+  function drawEarth(cx, cy, r, t) {
+    var im = A.sn_earth, d = Math.round(r * 2 * 160 / 156);
+    if (!im) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#29ADFF'; ctx.fill(); return; }
+    ctx.drawImage(im, Math.round(cx - d / 2), Math.round(cy - d / 2), d, d);
+    if (r > 14 && Math.floor(t / 400) % 2) { var lx = cx - d / 2 + d * 0.551, ly = cy - d / 2 + d * 0.385, q = Math.max(2, Math.round(r / 18)); ctx.fillStyle = '#FFD23F'; ctx.fillRect(Math.round(lx - q / 2), Math.round(ly - q / 2), q, q); }
+  }
   /* angle on an ellipse at a fraction of its perimeter, so stations are evenly spaced (no crowding at the sides) */
   function arcAng(rx, ry, f) {
     var N = 720, L = [0], tot = 0, i, a0, a1;
@@ -3195,8 +3202,7 @@
       sR(W - 150, 14, 136, 92, '#0B0620', '#00E5D4', 3);
       ctx.save(); ctx.beginPath(); ctx.rect(W - 150, 14, 136, 92); ctx.clip();
       var er = 8 + k * 46, ex = W - 82, ey = 60 + (1 - k) * 10;
-      ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fillStyle = '#29ADFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
-      ctx.fillStyle = '#39FF14'; ctx.fillRect(Math.round(ex - er * 0.5), Math.round(ey - er * 0.3), Math.round(er * 0.5), Math.round(er * 0.4)); ctx.fillRect(Math.round(ex + er * 0.1), Math.round(ey + er * 0.1), Math.round(er * 0.4), Math.round(er * 0.35));
+      drawEarth(ex, ey, er, t);
       ctx.restore();
       snTxt('כדור הארץ', W - 82, 118, 12, '#9FE8FF', 'center', 700);
       /* the deck: big oval, inner oval, like the sketch */
@@ -3256,8 +3262,7 @@
       var e = t - t0, k = clamp(e / 9000, 0, 1);
       spaceBg(t, 2 + k * 6);
       var er = 30 + k * k * 520, ex = W - 120 + k * 60, ey = H / 2;
-      ctx.beginPath(); ctx.arc(ex + er * 0.6, ey, er, 0, Math.PI * 2); ctx.fillStyle = '#29ADFF'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.stroke();
-      ctx.fillStyle = '#39FF14'; ctx.fillRect(Math.round(ex + er * 0.2), Math.round(ey - er * 0.4), Math.round(er * 0.45), Math.round(er * 0.35)); ctx.fillRect(Math.round(ex + er * 0.7), Math.round(ey + er * 0.1), Math.round(er * 0.35), Math.round(er * 0.3));
+      drawEarth(ex + er * 0.6, ey, er, t);
       var sx = 60 + k * 260, sy = ey + Math.sin(t / 300) * 10;
       bigShip(sx, sy, this.ids, t);
       /* the son, in a little cell window at the back of the ship */
