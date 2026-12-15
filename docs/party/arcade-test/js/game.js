@@ -2668,7 +2668,7 @@
   Object.assign(SFX, {
     hum: function (d) { tone(62, 0.42, 'sawtooth', 0.07, 74, d || 0); tone(124, 0.42, 'triangle', 0.04, 0, d || 0); },
     sblab: function () { var e = document.getElementById('s_sn_blab'); if (e && !e._bad && e.readyState > 0) { if (e.paused || e.ended) sfile('s_sn_blab', 0.55); return; } tone(440 + Math.floor(Math.random() * 7) * 90, 0.045, 'square', 0.06); },
-    crinkle: function () { for (var i = 0; i < 14; i++) noise(0.04 + Math.random() * 0.05, 0.18 + Math.random() * 0.15, 5000 + Math.random() * 3000, i * 0.07 + Math.random() * 0.03); },
+    crinkle: function () { if (sfile('s_sn_bag', 0.8)) return; for (var i = 0; i < 14; i++) noise(0.04 + Math.random() * 0.05, 0.18 + Math.random() * 0.15, 5000 + Math.random() * 3000, i * 0.07 + Math.random() * 0.03); },
     breath: function (d) { noise(0.9, 0.06, 420, d || 0); noise(0.7, 0.04, 300, (d || 0) + 1.1); },
     clunk: function () { if (sfile('s_sn_door', 0.75)) return; tone(140, 0.12, 'square', 0.16, 60); noise(0.1, 0.25, 1200); },
     turn: function () { tone(520, 0.08, 'square', 0.08, 0); tone(700, 0.08, 'square', 0.08, 0, 0.1); },
