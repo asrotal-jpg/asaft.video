@@ -2367,7 +2367,7 @@
     enter: function () {
       var s = secs(40); this.startT(s);
       this.jid = SP.id + '-j1'; joyListen(this.jid);
-      this.x = 120; this.y = H / 2; this.vx = 0; this.vy = 0; this.sh = 100; this.rocks = []; this.fx = []; this.nextRock = now() + 1200; this.hitT = 0; this.breaks = 0; this.lt = now();
+      this.x = 120; this.y = H / 2; this.vx = 0; this.vy = 0; this.sh = 100; this.rocks = []; this.fx = []; this.nextRock = now() + 1200; this.hitT = 0; this.breaks = 0; this.lt = now(); this.dur0 = 0;
       this.ids = shuffle(present2()); if (HOST && this.ids.indexOf(HOST) > 0) { this.ids.splice(this.ids.indexOf(HOST), 1); this.ids.unshift(HOST); }
       G.phase = 'space_fly'; pub({ spid: SP.id, jid: this.jid, mode: 'all', secs: s, ends: Date.now() + s * 1000 });
       if (DEMO) { var self = this; demoLoop('space_fly', 400, function () { present2().forEach(function (p) { if (Math.random() < 0.5) { SP.joy[p] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round(((self.y < H / 2 ? 0.6 : -0.6) + Math.random() - 0.5) * 4) / 4]; SP.joyT[p] = now(); } }); }); }
@@ -2389,14 +2389,16 @@
         if (t > this.nextRock) {
           var big = Math.random() < 0.35;
           this.rocks.push({ x: W + 40, y: 90 + Math.random() * (H - 150), r: big ? 34 : 18 + Math.random() * 10, v: 150 + Math.random() * 120, s: Math.random() * 6 });
-          this.nextRock = t + 650 + Math.random() * 700;
+          /* fewer rocks as the clock runs down, so the shield always holds to the end */
+          var lf = this.dur0 ? clamp(this.left() / 1000 / this.dur0, 0, 1) : 1;
+          this.nextRock = t + (650 + Math.random() * 700) * (lf < 0.35 ? 1 + (0.35 - lf) * 6 : 1);
         }
         this.rocks.forEach(function (r) { r.x -= r.v * dt; });
         this.rocks = this.rocks.filter(function (r) {
           if (r.x < -60) return false;
           var hx = clamp(r.x, self.x - 10, self.x + 240), hy = clamp(r.y, self.y - 24, self.y + 24);
           if (Math.hypot(r.x - hx, r.y - hy) < r.r * 0.85) {
-            self.sh -= r.r > 30 ? 16 : 10; self.fx.push({ x: r.x, y: r.y, t: t, s: r.s, c: '#B9A7C9' }); shake = t; SFX.sBoom(); self.hitT = t;
+            var dmg = r.r > 30 ? 16 : 10; if (self.sh - dmg < 12) dmg = Math.max(1, (self.sh - 4) / 3); self.sh -= dmg; self.fx.push({ x: r.x, y: r.y, t: t, s: r.s, c: '#B9A7C9' }); shake = t; SFX.sBoom(); self.hitT = t;
             if (self.sh <= 0) { self.breaks++; self.sh = 45; toast('המגן נשבר! מטעינים מחדש...'); SFX.sHurt(); }
             return false;
           }
@@ -2414,7 +2416,7 @@
       num(String(Math.max(0, Math.round(this.sh))), 'd10w', 300, 404);
       var av = this.avg(); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(W - 92, 360, 72, 56); ctx.strokeStyle = '#FFF'; ctx.lineWidth = 2; ctx.strokeRect(W - 92, 360, 72, 56);
       ctx.fillStyle = '#39FF14'; ctx.fillRect(Math.round(W - 56 + av[0] * 28) - 4, Math.round(388 + av[1] * 22) - 4, 8, 8);
-      var left = timerTick(this); timerNum(left);
+      var left = timerTick(this); if (!this.dur0 && left > 0) this.dur0 = left; timerNum(left);
       if (!this.paused && left <= 0) this.finish();
     },
     over: function () {
@@ -2434,7 +2436,7 @@
       this.ids = present2(); this.ships = {}; this.shots = []; this.eggs = []; this.fx = []; this.lt = now(); this.bx = W / 2; this.bdir = 1; this.bhit = 0;
       var n = this.ids.length;
       this.ids.forEach(function (p, i) { self.ships[p] = { x: 40 + (W - 80) * (i + 0.5) / n, y: 380 - (i % 3) * 14, vx: 0, vy: 0, ghost: 0, fire: now() + Math.random() * 600, hits: 0, got: 0 }; });
-      this.hp0 = this.hp = Math.max(40, n * 34); this.nextEgg = now() + 1500;
+      this.hp0 = this.hp = Math.max(40, n * 34); this.dur0 = 0; this.nextEgg = now() + 1500;
       SP.cols = shipCols(this.ids); var pc = {}; Object.keys(SP.cols).forEach(function (p) { pc[p] = SP.cols[p].slice(0, 2); });
       G.phase = 'space_dodge'; pub({ spid: SP.id, jid: this.jid, mode: 'own', secs: s, ends: Date.now() + s * 1000, cols: pc });
       if (DEMO) demoLoop('space_dodge', 500, function () { self.ids.forEach(function (p) { if (Math.random() < 0.4) { SP.joy[p] = [Math.round((Math.random() * 2 - 1) * 4) / 4, Math.round((Math.random() * 2 - 1) * 4) / 4]; SP.joyT[p] = now(); } }); });
@@ -2493,15 +2495,20 @@
       }
       boomFx(this.fx, t);
       ctx.restore();
-      bar(200, 10, 368, this.hp / this.hp0, '#FF2E4D');
-      var left = timerTick(this); timerNum(left);
+      var left = timerTick(this);
+      /* the bar the room sees always runs out right as the clock does, so it feels like they killed him */
+      if (!this.dur0 && left > 0) this.dur0 = left;
+      var tk = this.dur0 ? clamp(left / this.dur0, 0, 1) : 1, cap = Math.pow(tk, 0.6);
+      this.disp = Math.min(this.hp / this.hp0, cap);
+      bar(200, 10, 368, this.disp, '#FF2E4D');
+      timerNum(left);
       if (!this.paused && left <= 0) this.finish();
     },
     over: function () {
       joyStop(); var self = this, best = null, bv = -1;
       this.ids.forEach(function (p) { var sh = self.ships[p]; var v = Math.min(80, sh.hits * 2); SP.ps[p] = (SP.ps[p] || 0) + v; SP.hits[p] = sh.hits; if (sh.hits > bv) { bv = sh.hits; best = p; } });
       SP.best = best; SP.hpLeft = this.hp / this.hp0;
-      SFX.sBoom(); toast(this.hp <= 0 ? 'הבוס נפצע קשה!' : 'הבוס נפצע!');
+      SFX.sBoom(); toast('הבוס נפצע קשה!');
       go('space_brief', 3);
     }
   });
@@ -2667,7 +2674,7 @@
   function snPub(extra) { pub(Object.assign({ snid: SN ? SN.id : '' }, extra || {})); }
   Object.assign(SFX, {
     hum: function (d) { tone(62, 0.42, 'sawtooth', 0.07, 74, d || 0); tone(124, 0.42, 'triangle', 0.04, 0, d || 0); },
-    sblab: function () { var e = document.getElementById('s_sn_blab'); if (e && !e._bad && e.readyState > 0) { if (e.paused || e.ended) sfile('s_sn_blab', 0.55); return; } tone(440 + Math.floor(Math.random() * 7) * 90, 0.045, 'square', 0.06); },
+    sblab: function () { SFX.blab(); }, /* the same voice as the father */
     crinkle: function () { if (sfile('s_sn_bag', 0.8)) return; for (var i = 0; i < 14; i++) noise(0.04 + Math.random() * 0.05, 0.18 + Math.random() * 0.15, 5000 + Math.random() * 3000, i * 0.07 + Math.random() * 0.03); },
     breath: function (d) { noise(0.9, 0.06, 420, d || 0); noise(0.7, 0.04, 300, (d || 0) + 1.1); },
     clunk: function () { if (sfile('s_sn_door', 0.75)) return; tone(140, 0.12, 'square', 0.16, 60); noise(0.1, 0.25, 1200); },
@@ -2677,16 +2684,16 @@
   });
   function snTxt(s, x, y, px, col, align, wt) {
     ctx.save(); ctx.font = (wt || 800) + ' ' + px + 'px Rubik, sans-serif'; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
-    ctx.lineWidth = Math.max(2, px / 4); ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y);
+    if (col !== '#000000') { ctx.lineWidth = Math.max(2, px / 4); ctx.strokeStyle = '#000'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
     ctx.fillStyle = col || '#FFF4E0'; ctx.fillText(s, x, y); ctx.restore();
   }
   /* the son's sprite, standing on (cx, foot) */
   function sonAt(name, cx, foot, s, o) {
-    var im = A[name]; if (!im) return { x: cx, y: foot - 80 * s };
-    o = o || {}; var w = im.width * s, h = im.height * s, x = Math.round(cx - w / 2), y = Math.round(foot - h);
+    var im = A[name]; if (!im) return { x: cx, y: foot - 80 * s, mx: cx, my: foot - 50 * s };
+    o = o || {}; var hs = s / 2, w = im.width * hs, h = im.height * hs, /* the sprite is drawn at twice the detail */ x = Math.round(cx - w / 2), y = Math.round(foot - h);
     ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
     if (o.flip) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, w, h); } else ctx.drawImage(im, x, y, w, h);
-    ctx.restore(); return { x: x, y: y, w: w, h: h };
+    ctx.restore(); return { x: x, y: y, w: w, h: h, mx: x + w / 2, my: y + 62 * hs };
   }
   function vanAt(open, cx, cy, s, t) {
     var im = A[open ? 'sn_van1' : 'sn_van0']; if (!im) return;
@@ -2707,7 +2714,13 @@
     if (this.ch >= line.length) this.typing = false;
     return this.typing && line[this.ch - 1] !== ' ' ? [1, 2, 1, 0][Math.floor(t / 70) % 4] : 0;
   };
-  Typer.prototype.place = function (m, dx, dy) { if (this.bub) { this.bub.style.right = Math.round(W - m.x + (dx || 18)) + 'px'; this.bub.style.bottom = Math.round(H - m.y - (dy || 30)) + 'px'; } };
+  /* like the father: the bubble's tail points at the mouth. side 'L' puts the bubble to the right of the speaker */
+  Typer.prototype.place = function (m, side) {
+    if (!this.bub) return; var b = this.bub.style, mx = m.mx != null ? m.mx : m.x, my = m.my != null ? m.my : m.y;
+    if (side === 'L') { if (!/(^| )L( |$)/.test(this.bub.className || '')) this.bub.className = (this.bub.className || '') + ' L'; b.left = Math.round(mx + 22) + 'px'; b.right = 'auto'; }
+    else { b.right = Math.round(W - mx + 22) + 'px'; b.left = 'auto'; }
+    b.bottom = Math.round(H - my - 24) + 'px'; b.top = 'auto';
+  };
   function sonFrame(talk) { return talk === 2 ? 'sn_2' : talk === 1 ? 'sn_1' : 'sn_0'; }
 
   /* ---------- the fake end: the final table, then the music cuts and the van lands ---------- */
@@ -2774,7 +2787,7 @@
       var talk = this.ty.tick(t), mad = this.mad && now() - this.mad < 1500;
       var m = sonAt(sonFrame(talk), 560 + (mad ? Math.sin(t / 25) * 3 : 0), 418, 4);
       ctx.restore();
-      this.ty.place(m, 8, 20);
+      this.ty.place(m);
       /* the guests, shocked, at the bottom of the screen */
       var n = this.ids.length;
       this.ids.forEach(function (p, i) { var x = 40 + (i + 0.5) * (360 / Math.max(1, n)) * (n > 9 ? 1 : 1), j = Math.abs(Math.sin(t / 90 + i * 1.7)) * 4; head(p, x, H + 6 - j, 46, { nocrown: true }); });
@@ -3087,7 +3100,6 @@
       ctx.fillStyle = '#000'; for (var bx2 = cx - 49; bx2 < cx + 40; bx2 += 12) ctx.fillRect(bx2, cy - 46, 1, 92);
       if (!this.ttl) this.ttl = el('atitle', 'שלב 2: לכלוא את הבן', 'top:10px;font-size:28px;left:120px;right:120px;color:#FF77A8');
       snTxt('אדום = דלת סגורה', this.cell.x - 8, this.cell.y + 70, 13, '#FFF4E0', 'center', 700); snTxt('הוא בורח רק לאן שפתוח', this.cell.x - 8, this.cell.y + 88, 13, '#FFF4E0', 'center', 700);
-      if (this.tired() > 0 && !this.caught) snTxt('הבן מתעייף...', W - 90, 30, 16, '#FFD23F');
       if (!this.paused && this.endAt && t > this.endAt) this.finish();
     },
     over: function () {
@@ -3135,7 +3147,7 @@
       ctx.fillStyle = '#000'; for (var bx = x - 116; bx < x + 120; bx += 26) { ctx.fillRect(bx, 106, 9, 320); }
       ctx.fillStyle = '#8A8F96'; for (var b2 = x - 114; b2 < x + 120; b2 += 26) ctx.fillRect(b2, 106, 4, 320);
       ctx.fillStyle = '#000'; ctx.fillRect(x - 124, 104, 248, 10); ctx.fillRect(x - 124, 412, 248, 10);
-      this.ty.place(m, 20, 60);
+      this.ty.place(m);
     },
     next: function () { go('son_brief', 3); }
   };
@@ -3243,7 +3255,7 @@
       var talk = this.yell.tick(t), m = sonAt(sonFrame(talk), 73, 146, 1.5);
       ctx.fillStyle = '#C2C3C7'; for (var bx = 20; bx < 132; bx += 15) ctx.fillRect(bx, 14, 4, 136);
       if (t > this.nextYell) { this.nextYell = t + 5000; this.yell.say(this.yi++ % BR_YELL.length, 'max-width:240px;font-size:15px'); }
-      if (this.yell.bub) { this.yell.bub.style.left = '140px'; this.yell.bub.style.right = 'auto'; this.yell.bub.style.top = '60px'; this.yell.bub.style.bottom = 'auto'; }
+      if (this.yell.bub) { this.yell.place({ mx: Math.max(m.mx, 118), my: m.my }, 'L'); }
       snTxt('שלב 3: משתלטים על החללית', W / 2, 26, 26, '#FFD23F');
       var left = timerTick(this); timerNum(left);
       if (!this.paused && (left <= 0 || (this.endAt && t > this.endAt))) this.finish();
@@ -3265,8 +3277,8 @@
       G.phase = 'son_home'; snPub(); spMusic();
       this.ty = new Typer(['אני אספר לאמא!!', 'ותחזירו לי את המיניוואן!'], 55); this.ids = shuffle(presentIds());
       var self = this;
-      at(1800, function () { self.ty.say(0, 'top:40px;bottom:auto;left:40px;right:auto'); });
-      at(4400, function () { self.ty.say(1, 'top:40px;bottom:auto;left:40px;right:auto'); });
+      at(1800, function () { self.ty.say(0); });
+      at(4400, function () { self.ty.say(1); });
       at(8600, function () { if (self.ty.bub) self.ty.bub.remove(); self.ty.bub = null; SFX.whoosh(); });
       at(10200, function () { el('atitle', 'באמת הסוף', 'top:170px;font-size:52px;color:#FFD23F'); SFX.win(); });
       at(14500, function () { go('son_board'); });
@@ -3280,7 +3292,7 @@
       bigShip(sx, sy, this.ids, t);
       /* the son, in a little cell window at the back of the ship */
       ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 17, 0, Math.PI * 2); ctx.fillStyle = '#FFD23F'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.save(); ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 15, 0, Math.PI * 2); ctx.clip(); var talk = this.ty.tick(t); sonAt(sonFrame(talk), sx + 4, sy + 2, 0.75); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 15, 0, Math.PI * 2); ctx.clip(); var talk = this.ty.tick(t), mh = sonAt(sonFrame(talk), sx + 4, sy + 2, 0.75); ctx.restore(); this.ty.place({ mx: sx + 20, my: mh.my }, 'L');
       ctx.fillStyle = '#000'; for (var b = -12; b <= 12; b += 6) ctx.fillRect(Math.round(sx + 4 + b), sy - 46, 2, 32);
       if (e > 8600 && e < 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp((e - 8600) / 900, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); }
       if (e >= 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp(1 - (e - 10200) / 1200, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(11,6,32,' + clamp((e - 10200) / 1200, 0, 0.6) + ')'; ctx.fillRect(0, 0, W, H); }
@@ -3294,7 +3306,6 @@
     enter: function () {
       AR.son = 2; AR.over = 1; AR.game = null; save();
       _sbEnter.call(this);
-      var mc = document.getElementById('m_credits'); if (mc && !mc._bad) playM('credits');
       var rk = this.rank.slice(0, 60); setTimeout(function () { if (curName === 'son_board') { G.phase = 'board'; pub({ rank: rk, last: '', over: 1, real: 1 }); } }, 700);
       var tt = ov.querySelector('.atitle'); if (tt) { tt.textContent = 'הטבלה הסופית (הפעם באמת)'; tt.style.fontSize = '26px'; }
       this.els = Array.prototype.slice.call(ov.children);
@@ -3304,7 +3315,7 @@
     },
     draw: function (t) {
       var cyc = 20000 + this.crDur, e = (t - t0) % cyc, cred = e > 20000;
-      if (cred !== this.cred) { this.cred = cred; this.els.forEach(function (d) { d.style.display = cred ? 'none' : ''; }); }
+      if (cred !== this.cred) { if (this.cred !== undefined || cred) { var mc = document.getElementById('m_credits'); if (cred && mc && !mc._bad) { mc.currentTime = 0; playM('credits'); } else spMusic(); } this.cred = cred; this.els.forEach(function (d) { d.style.display = cred ? 'none' : ''; }); }
       if (!cred) { _sbDraw.call(this, t); return; }
       spaceBg(t, 0.6);
       var y0 = H + 10 - (e - 20000) / 1000 * 40, self = this;
@@ -3380,6 +3391,7 @@
   addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var k = e.key.toLowerCase();
+    if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3).toLowerCase(); /* works with a Hebrew keyboard too */
     if (k === ' ' || k === 'enter' || k === 'arrowleft' || k === 'pagedown') { e.preventDefault(); next(); }
     else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {}); }
     else if (k === 'm') { muted = !muted; Array.prototype.forEach.call(document.querySelectorAll('audio'), function (a) { a.muted = muted; }); toast(muted ? 'בלי סאונד' : 'עם סאונד'); }
@@ -3423,7 +3435,7 @@
     ctx.clearRect(0, 0, W, H);
     runEvents(t);
     if (cur && cur.draw) cur.draw(t);
-    if (AUTO) autoStep(t); else if (SELF && !DEMO) autoStep(t, true);
+    if (AUTO) autoStep(t); else if (SELF && (!DEMO || curName === 'space_win')) autoStep(t, true);
     requestAnimationFrame(frame);
   }
   var fontsReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 19px Rubik'), document.fonts.load('800 24px Rubik')]).catch(function () {}) : Promise.resolve();
