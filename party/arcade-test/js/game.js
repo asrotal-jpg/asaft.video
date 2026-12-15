@@ -3294,6 +3294,7 @@
     enter: function () {
       AR.son = 2; AR.over = 1; AR.game = null; save();
       _sbEnter.call(this);
+      var mc = document.getElementById('m_credits'); if (mc && !mc._bad) playM('credits');
       var rk = this.rank.slice(0, 60); setTimeout(function () { if (curName === 'son_board') { G.phase = 'board'; pub({ rank: rk, last: '', over: 1, real: 1 }); } }, 700);
       var tt = ov.querySelector('.atitle'); if (tt) { tt.textContent = 'הטבלה הסופית (הפעם באמת)'; tt.style.fontSize = '26px'; }
       this.els = Array.prototype.slice.call(ov.children);
