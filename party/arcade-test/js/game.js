@@ -2667,13 +2667,13 @@
   function snPub(extra) { pub(Object.assign({ snid: SN ? SN.id : '' }, extra || {})); }
   Object.assign(SFX, {
     hum: function (d) { tone(62, 0.42, 'sawtooth', 0.07, 74, d || 0); tone(124, 0.42, 'triangle', 0.04, 0, d || 0); },
-    sblab: function () { tone(440 + Math.floor(Math.random() * 7) * 90, 0.045, 'square', 0.06); },
+    sblab: function () { var e = document.getElementById('s_sn_blab'); if (e && !e._bad && e.readyState > 0) { if (e.paused || e.ended) sfile('s_sn_blab', 0.55); return; } tone(440 + Math.floor(Math.random() * 7) * 90, 0.045, 'square', 0.06); },
     crinkle: function () { for (var i = 0; i < 14; i++) noise(0.04 + Math.random() * 0.05, 0.18 + Math.random() * 0.15, 5000 + Math.random() * 3000, i * 0.07 + Math.random() * 0.03); },
     breath: function (d) { noise(0.9, 0.06, 420, d || 0); noise(0.7, 0.04, 300, (d || 0) + 1.1); },
-    clunk: function () { tone(140, 0.12, 'square', 0.16, 60); noise(0.1, 0.25, 1200); },
+    clunk: function () { if (sfile('s_sn_door', 0.75)) return; tone(140, 0.12, 'square', 0.16, 60); noise(0.1, 0.25, 1200); },
     turn: function () { tone(520, 0.08, 'square', 0.08, 0); tone(700, 0.08, 'square', 0.08, 0, 0.1); },
     fizz: function () { noise(0.22, 0.2, 700); tone(180, 0.2, 'sawtooth', 0.06, 90); },
-    rattle: function () { for (var i = 0; i < 4; i++) tone(200 + i * 30, 0.05, 'square', 0.07, 0, i * 0.06); }
+    rattle: function () { if (sfile('s_sn_chain', 0.6)) return; for (var i = 0; i < 4; i++) tone(200 + i * 30, 0.05, 'square', 0.07, 0, i * 0.06); }
   });
   function snTxt(s, x, y, px, col, align, wt) {
     ctx.save(); ctx.font = (wt || 800) + ' ' + px + 'px Rubik, sans-serif'; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
@@ -2724,7 +2724,7 @@
     musicCut(); AR.son = 1; snNew(); this.van = now();
     Array.prototype.forEach.call(ov.children, function (d) { d.style.transition = 'opacity 1s'; d.style.opacity = '0.25'; });
     G.phase = 'son_van'; snPub();
-    for (var i = 0; i < 12; i++) SFX.hum(1.2 + i * 0.33);
+    if (!sfile('s_sn_land', 0.8)) for (var i = 0; i < 12; i++) SFX.hum(1.2 + i * 0.33);
     at(this.van - t0 + 6600, function () { go('son_rant'); });
   };
   S.space_board.draw = function (t) {
@@ -2885,7 +2885,7 @@
       Object.keys(v).forEach(function (p) {
         var n = +v[p] || 0, was = self.cnt[p] || 0;
         if (self.free[p] || (n < was && n !== 0)) return;
-        if (n < was && n === 0 && !self.free[p]) { self.caughtT[p] = t; SFX.buzz(); }
+        if (n < was && n === 0 && !self.free[p]) { self.caughtT[p] = t; if (!sfile('s_sn_alarm', 0.5)) SFX.buzz(); }
         self.cnt[p] = n;
         if (n >= ESC_NEED && !self.free[p] && self.bed[p]) { self.free[p] = 1; self.freeT[p] = t; SFX.coin(); }
       });
