@@ -2118,7 +2118,16 @@
     return need.length > 0 && need.every(function (k) { return (AR.played[k] || 0) >= 1; });
   }
   var _boardNext = S.board.next;
-  S.board.next = function () { if (spaceDue() || Q.has('space') && !AR.space) go('space_glitch'); else _boardNext.call(this); };
+  S.board.next = function () { if (Q.has('space') && !AR.space) go('space_glitch'); else _boardNext.call(this); };
+  /* once every game has been played, the vote for the next game starts as usual and the arcade breaks in the middle of it */
+  function menuBreak() {
+    if (curName !== 'menu') return;
+    var keep = []; try { keep = Array.prototype.slice.call(ov.children).map(function (c) { return c.cloneNode ? c.cloneNode(true) : null; }).filter(Boolean); } catch (x) {}
+    go('space_glitch', { keep: keep });
+  }
+  var _menuEnter = S.menu.enter, _menuOver = S.menu.over;
+  S.menu.enter = function () { _menuEnter.apply(this, arguments); if (spaceDue()) at(5500, menuBreak); };
+  S.menu.over = function () { if (spaceDue()) { stopListen(); menuBreak(); return; } return _menuOver.apply(this, arguments); };
 
   /* ----- sounds: files from Pixabay with synth fallbacks. No alarms, no real explosions. ----- */
   Object.assign(SFX, {
@@ -2248,7 +2257,15 @@
   /* ---------- 0. the arcade breaks ---------- */
   S.space_glitch = {
     hold: 99999,
-    enter: function () {
+    enter: function (o) {
+      this.snap = null;
+      if (o && o.keep) {
+        /* keep the half-finished vote on screen for a moment, so the glitch eats it */
+        try { var sc = document.createElement('canvas'); sc.width = W; sc.height = H; sc.getContext('2d').drawImage(cv, 0, 0); this.snap = sc; } catch (x) {}
+        o.keep.forEach(function (c) { try { ov.appendChild(c); } catch (x) {} });
+        at(1700, function () { o.keep.forEach(function (c) { if (c.parentNode) c.remove(); }); });
+        at(500, function () { o.keep.forEach(function (c) { c.style.transform = 'translateX(' + Math.round((Math.random() - 0.5) * 30) + 'px)'; c.style.filter = 'hue-rotate(120deg)'; }); });
+      }
       SP = { id: G.sid + '-sp' + (AR.n++), hits: {}, ps: {} }; AR.game = 'space'; save();
       G.phase = 'space_glitch'; pub({ spid: SP.id });
       musicOff(); SFX.sStatic();
@@ -2259,7 +2276,7 @@
     },
     draw: function (t) {
       var e = t - t0, k = clamp(e / 5000, 0, 1);
-      bg('bg_room', 0.2 + k * 0.5);
+      if (this.snap) { ctx.drawImage(this.snap, 0, 0); ctx.fillStyle = 'rgba(0,0,0,' + (k * 0.5) + ')'; ctx.fillRect(0, 0, W, H); } else bg('bg_room', 0.2 + k * 0.5);
       /* torn slices and colour shift */
       for (var i = 0; i < 6 + k * 14; i++) {
         var y = Math.floor(Math.random() * H), h = 4 + Math.floor(Math.random() * 18), dx = Math.round((Math.random() - 0.5) * 60 * (0.3 + k));
@@ -2693,7 +2710,7 @@
     o = o || {}; var hs = s / 2, w = im.width * hs, h = im.height * hs, /* the sprite is drawn at twice the detail */ x = Math.round(cx - w / 2), y = Math.round(foot - h);
     ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
     if (o.flip) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, w, h); } else ctx.drawImage(im, x, y, w, h);
-    ctx.restore(); return { x: x, y: y, w: w, h: h, mx: x + w / 2, my: y + 62 * hs, fl: x + 10 * hs, fr: x + 56 * hs };
+    ctx.restore(); return { x: x, y: y, w: w, h: h, mx: x + w / 2, my: y + h - 100 * hs, fl: x + 10 * hs, fr: x + 56 * hs };
   }
   function vanAt(open, cx, cy, s, t) {
     var im = A[open ? 'sn_van1' : 'sn_van0']; if (!im) return;
@@ -3118,7 +3135,7 @@
     var im = A.sn_earth, d = Math.round(r * 2 * 160 / 156);
     if (!im) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#29ADFF'; ctx.fill(); return; }
     ctx.drawImage(im, Math.round(cx - d / 2), Math.round(cy - d / 2), d, d);
-    if (r > 14 && Math.floor(t / 400) % 2) { var lx = cx - d / 2 + d * 0.551, ly = cy - d / 2 + d * 0.385, q = Math.max(2, Math.round(r / 18)); ctx.fillStyle = '#FFD23F'; ctx.fillRect(Math.round(lx - q / 2), Math.round(ly - q / 2), q, q); }
+    if (r > 14 && Math.floor(t / 400) % 2) { var lx = cx - d / 2 + d * 0.551, ly = cy - d / 2 + d * 0.385, q = Math.max(2, Math.round(r / 18)); ctx.fillStyle = '#FF2E4D'; ctx.fillRect(Math.round(lx - q / 2), Math.round(ly - q / 2), q, q); }
   }
   /* angle on an ellipse at a fraction of its perimeter, so stations are evenly spaced (no crowding at the sides) */
   function arcAng(rx, ry, f) {
@@ -3290,10 +3307,19 @@
       drawEarth(ex + er * 0.6, ey, er, t);
       var sx = 60 + k * 260, sy = ey + Math.sin(t / 300) * 10;
       bigShip(sx, sy, this.ids, t);
-      /* the son, in a little cell window at the back of the ship */
-      ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 17, 0, Math.PI * 2); ctx.fillStyle = '#FFD23F'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.save(); ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 15, 0, Math.PI * 2); ctx.clip(); var talk = this.ty.tick(t), mh = sonAt(sonFrame(talk), sx + 4, sy + 2, 0.75); ctx.restore(); this.ty.place({ fr: sx + 21, my: mh.my }, 'L');
-      ctx.fillStyle = '#000'; for (var b = -12; b <= 12; b += 6) ctx.fillRect(Math.round(sx + 4 + b), sy - 46, 2, 32);
+      /* the son, locked in a little brig on top of the ship: a metal box with a barred window */
+      var bx = sx - 22, by = sy - 74, bw = 48, bh = 50, wx = bx + 6, wy = by + 6, ww = 36, wh = 38;
+      ctx.fillStyle = '#5F574F'; ctx.fillRect(bx + 10, by + bh, 6, 10); ctx.fillRect(bx + bw - 16, by + bh, 6, 8);
+      sR(bx, by, bw, bh, '#8A8C94', '#000', 3);
+      ctx.fillStyle = '#C2C3C7'; ctx.fillRect(bx + 3, by + 3, bw - 6, 2);
+      ctx.fillStyle = '#1B1140'; ctx.fillRect(wx, wy, ww, wh);
+      ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+      var talk = this.ty.tick(t), hs2 = 0.55, mh = sonAt(sonFrame(talk), wx + ww / 2, wy + 3 - 4 * hs2 + 162 * hs2, hs2 * 2);
+      ctx.restore();
+      ctx.fillStyle = '#000'; for (var b = 1; b < 5; b++) ctx.fillRect(Math.round(wx + b * ww / 5) - 1, wy, 3, wh);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.strokeRect(wx, wy, ww, wh);
+      ctx.fillStyle = '#FF2E4D'; ctx.fillRect(bx + bw - 9, by + bh - 8, 4, 4);
+      this.ty.place({ fr: bx + bw + 4, my: mh.my }, 'L');
       if (e > 8600 && e < 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp((e - 8600) / 900, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); }
       if (e >= 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp(1 - (e - 10200) / 1200, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(11,6,32,' + clamp((e - 10200) / 1200, 0, 0.6) + ')'; ctx.fillRect(0, 0, W, H); }
     },
@@ -3311,11 +3337,11 @@
       this.els = Array.prototype.slice.call(ov.children);
       var names = rankAll().map(function (p) { return nm(p); });
       this.cr = ['ארקייד המסיבה של אסף', '', 'השתתפו:'].concat(names).concat(['', 'אסף הזומבי הנאצי החייזר הדינוזאור', 'בתפקיד עצמו', '', 'הבן', 'בתפקיד עצמו (גם)', '', 'המיניוואן', 'של אמא', '', 'תודה ששיחקתם!']);
-      this.crDur = (this.cr.length * 30 + H) / 40 * 1000;
+      this.crDur = (this.cr.length * 30 + H) / 40 * 1000; this.off = 0; this.crMus = 0; this.cred = undefined;
     },
     draw: function (t) {
-      var cyc = 20000 + this.crDur, e = (t - t0) % cyc, cred = e > 20000;
-      if (cred !== this.cred) { if (this.cred !== undefined || cred) { var mc = document.getElementById('m_credits'); if (cred && mc && !mc._bad) { mc.currentTime = 0; playM('credits'); } else spMusic(); } this.cred = cred; this.els.forEach(function (d) { d.style.display = cred ? 'none' : ''; }); }
+      var cyc = 20000 + this.crDur, e = (t - t0 + this.off) % cyc, cred = e > 20000; this.cyc = cyc; this.e = e;
+      if (cred !== this.cred) { if (cred && !this.crMus) { var mc = document.getElementById('m_credits'); if (mc && !mc._bad) { mc.currentTime = 0; playM('credits'); this.crMus = 1; } } /* once the credits tune starts it keeps going, also over the table */ this.cred = cred; this.els.forEach(function (d) { d.style.display = cred ? 'none' : ''; }); }
       if (!cred) { _sbDraw.call(this, t); return; }
       spaceBg(t, 0.6);
       var y0 = H + 10 - (e - 20000) / 1000 * 40, self = this;
@@ -3325,7 +3351,8 @@
         snTxt(s, W / 2, y, big ? 26 : i < 3 || /^(השתתפו|הבן|המיניוואן|אסף הזומבי)/.test(s) ? 18 : 16, big ? '#FFD23F' : /^(בתפקיד|של אמא)/.test(s) ? '#9FE8FF' : '#FFF4E0');
       });
     },
-    next: function () {}
+    /* Space: from the table straight to the credits, from the credits back to the table */
+    next: function () { if (this.e == null) return; this.off += (this.e < 20000 ? 20001 : this.cyc + 1) - this.e; }
   };
   SELF_HOLD.son_rant = SELF_HOLD.son_bag = SELF_HOLD.son_caught = SELF_HOLD.son_home = SELF_HOLD.son_board = 99999999;
   SELF_HOLD.son_brief = 9000;

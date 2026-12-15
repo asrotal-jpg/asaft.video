@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>QA: הטלוויזיה ו-8 טלפונים אמיתיים</title>
+<style>
+body{margin:0;background:#0b0620;color:#FFF4E0;font:13px system-ui;overflow:hidden}
+#tvw{position:absolute;left:0;top:0;width:1067px;height:600px;overflow:hidden}
+#tv{width:1280px;height:720px;border:0;transform:scale(.8333);transform-origin:0 0}
+#phs{position:absolute;left:1070px;top:0;width:370px;display:flex;flex-wrap:wrap;gap:2px;direction:ltr}
+.ph{width:90px;height:180px;overflow:hidden;position:relative;border:1px solid #333}
+.ph iframe{width:360px;height:720px;border:0;transform:scale(.25);transform-origin:0 0}
+.ph b{position:absolute;bottom:0;left:0;right:0;background:#000a;font-size:10px;text-align:center}
+#log{position:absolute;left:0;top:604px;width:1440px;height:210px;overflow:auto;font:12px monospace;direction:ltr;white-space:pre-wrap;padding:4px;box-sizing:border-box}
+</style></head><body>
+<div id="tvw"><iframe id="tv" allow="autoplay"></iframe></div>
+<div id="phs"></div>
+<pre id="log"></pre>
+<script src="live/faces.js"></script>
+<script src="live/qa.js"></script>
+</body></html>

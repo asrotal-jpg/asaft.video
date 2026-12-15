@@ -255,6 +255,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   </div>
 </div>
 
+<script>(function(){if(!/^qa:/.test(window.name))return;var m={};try{m=JSON.parse(window.name.slice(3));}catch(e){}window.QAS={getItem:function(k){k=k.replace(/^sf(t|2)_/,"");return m[k]!=null?String(m[k]):null;},setItem:function(k,v){m[k.replace(/^sf(t|2)_/,"")]=String(v);}};})();</script>
 <script>(function(){var P=window.parent;if(!P||P===window||!P.FAKEFB)return;window.fetch=P.FAKEFB.fetch;window.EventSource=P.FAKEFB.EventSource;var m=P.SIM_ME;try{localStorage.setItem("sf2_id",m.id);localStorage.setItem("sf2_name",m.name);localStorage.setItem("sf2_group",m.group);localStorage.setItem("sf2_head",m.head);localStorage.setItem("sf2_done","1");}catch(e){}})();</script>
 <script src="sfx.js?v=2"></script>
 <script>
@@ -287,8 +288,8 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var $ = function (id) { return document.getElementById(id); };
   if (TEST) { var tb = document.createElement('div'); tb.textContent = 'גרסת בדיקה'; tb.style.cssText = 'position:fixed;top:0;left:0;z-index:98;padding:3px 9px;background:#FFE14A;color:#1A0F2E;font:700 12px system-ui,sans-serif;border-bottom-right-radius:8px'; document.body.appendChild(tb); }
   var store = {
-    get: function (k) { try { return localStorage.getItem((TEST ? 'sft_' : 'sf2_') + k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem((TEST ? 'sft_' : 'sf2_') + k, v); } catch (e) {} }
+    get: function (k) { try { return (window.QAS || localStorage).getItem((TEST ? 'sft_' : 'sf2_') + k); } catch (e) { return null; } },
+    set: function (k, v) { try { (window.QAS || localStorage).setItem((TEST ? 'sft_' : 'sf2_') + k, v); } catch (e) {} }
   };
   var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head'), raw: null };
   if (!me.id) {

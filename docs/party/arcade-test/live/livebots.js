@@ -18,7 +18,7 @@
   }
   var FACES = window.LIVE_FACES && window.LIVE_FACES.length ? window.LIVE_FACES :
     ['נועה', 'יונתן', 'מאיה', 'עומר', 'שיר', 'גיל', 'תמר', 'רון'].map(function (n, i) { return { name: n, head: face(i) }; });
-  var bots = FACES.map(function (f, i) { return { id: 'bot' + i, name: f.name, head: f.head, group: i % 2 ? 'home' : 'bezalel' }; });
+  var bots = /[?&]nobots/.test(location.search) ? [] : FACES.map(function (f, i) { return { id: 'bot' + i, name: f.name, head: f.head, group: i % 2 ? 'home' : 'bezalel' }; });
   function rnd(a) { return a[Math.floor(Math.random() * a.length)]; }
   function arr(v) { return v == null ? [] : Array.isArray(v) ? v : typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : [v]; }
   function later(ms, f) { setTimeout(f, ms); }
