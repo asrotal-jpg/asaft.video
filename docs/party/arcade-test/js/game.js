@@ -2105,7 +2105,7 @@
      Phones send joy/{jid}/{pid} = [dx, dy] (steps of 0.25, only on change) and hold/{fid}/{pid} = time or 0. */
   var SP = null, joySub = null, holdSub = null;
   var SP_LINES = [
-    'סוף סוף נשאבתם לחלל!',
+    'סוף סוף הצלחתי לשאוב אתכם לחלל...',
     'אני אסף. אבל לא האסף שאתם מכירים.',
     'אני אסף הזומבי הנאצי החייזר הדינוזאור שחי בחלל!',
     'בזמן שחגגתם, בניתי מכונה שתשתלט על כדור הארץ...',
@@ -2357,7 +2357,7 @@
         talk = this.typing && line[this.ch - 1] !== ' ' ? [1, 2, 1, 0][Math.floor(t / 70) % 4] : 0;
       }
       var m = drawSpaceBoss(bx, foot, 3, 'normal', talk);
-      if (this.bub) { this.bub.style.right = Math.round(W - m.x + 22) + 'px'; this.bub.style.bottom = Math.round(H - m.y - 24) + 'px'; }
+      if (this.bub) { this.bub.style.right = Math.round(W - (m.x - 24 * 3) + 18) + 'px'; this.bub.style.bottom = Math.round(H - m.y + 6) + 'px'; }
     },
     next: function () { go('space_brief', 1); }
   };
