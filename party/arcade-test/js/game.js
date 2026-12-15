@@ -3167,6 +3167,7 @@
         if (ok) hit = g; else if (c.t === 'b' && w.v === 2) pend = true;
       });
       if (!hit) { if (c.t !== 'k' && !pend) { SFX.fizz(); this.flash[p] = [t, 0]; } return; }
+      if (this.endAt) return;
       this.got++; this.cnt[hit]++; this.lit[hit] = (this.lit[hit] || 0) + 1; this.lit[p] = (this.lit[p] || 0) + 1;
       addPts(hit === p ? [p] : [hit, p], 10);
       this.flash[p] = [t, 1]; this.flash[hit] = [t, 1]; SFX.coin();
@@ -3216,7 +3217,7 @@
         head(p, b.x, b.y - ch / 2 + 4, 40 * sc);
         snTxt(self.st[p], b.x, b.y + ch / 2 + 11 * sc, Math.round(13 * sc), lit ? '#FFF4E0' : '#C2C3C7', 'center', 700);
       });
-      snTxt(this.got + '/' + this.need, D.cx, D.cy - 12, 28, '#39FF14');
+      snTxt(Math.min(this.got, this.need) + '/' + this.need, D.cx, D.cy - 12, 28, '#39FF14');
       snTxt('פקודות בוצעו', D.cx, D.cy + 18, 16, '#39FF14');
       /* the son, locked in the corner, shouting */
       sR(14, 14, 118, 136, '#3A1020', '#FF2E4D', 3);
