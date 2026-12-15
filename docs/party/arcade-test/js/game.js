@@ -2693,7 +2693,7 @@
     o = o || {}; var hs = s / 2, w = im.width * hs, h = im.height * hs, /* the sprite is drawn at twice the detail */ x = Math.round(cx - w / 2), y = Math.round(foot - h);
     ctx.save(); if (o.a != null) ctx.globalAlpha = clamp(o.a, 0, 1);
     if (o.flip) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, w, h); } else ctx.drawImage(im, x, y, w, h);
-    ctx.restore(); return { x: x, y: y, w: w, h: h, mx: x + w / 2, my: y + 62 * hs };
+    ctx.restore(); return { x: x, y: y, w: w, h: h, mx: x + w / 2, my: y + 62 * hs, fl: x + 10 * hs, fr: x + 56 * hs };
   }
   function vanAt(open, cx, cy, s, t) {
     var im = A[open ? 'sn_van1' : 'sn_van0']; if (!im) return;
@@ -2717,8 +2717,8 @@
   /* like the father: the bubble's tail points at the mouth. side 'L' puts the bubble to the right of the speaker */
   Typer.prototype.place = function (m, side) {
     if (!this.bub) return; var b = this.bub.style, mx = m.mx != null ? m.mx : m.x, my = m.my != null ? m.my : m.y;
-    if (side === 'L') { if (!/(^| )L( |$)/.test(this.bub.className || '')) this.bub.className = (this.bub.className || '') + ' L'; b.left = Math.round(mx + 22) + 'px'; b.right = 'auto'; }
-    else { b.right = Math.round(W - mx + 22) + 'px'; b.left = 'auto'; }
+    if (side === 'L') { if (!/(^| )L( |$)/.test(this.bub.className || '')) this.bub.className = (this.bub.className || '') + ' L'; b.left = Math.round((m.fr != null ? m.fr : mx) + 20) + 'px'; b.right = 'auto'; }
+    else { b.right = Math.round(W - (m.fl != null ? m.fl : mx) + 20) + 'px'; b.left = 'auto'; }
     b.bottom = Math.round(H - my - 24) + 'px'; b.top = 'auto';
   };
   function sonFrame(talk) { return talk === 2 ? 'sn_2' : talk === 1 ? 'sn_1' : 'sn_0'; }
@@ -3255,7 +3255,7 @@
       var talk = this.yell.tick(t), m = sonAt(sonFrame(talk), 73, 146, 1.5);
       ctx.fillStyle = '#C2C3C7'; for (var bx = 20; bx < 132; bx += 15) ctx.fillRect(bx, 14, 4, 136);
       if (t > this.nextYell) { this.nextYell = t + 5000; this.yell.say(this.yi++ % BR_YELL.length, 'max-width:240px;font-size:15px'); }
-      if (this.yell.bub) { this.yell.place({ mx: Math.max(m.mx, 118), my: m.my }, 'L'); }
+      if (this.yell.bub) { this.yell.place({ fr: 124, my: m.my }, 'L'); }
       snTxt('שלב 3: משתלטים על החללית', W / 2, 26, 26, '#FFD23F');
       var left = timerTick(this); timerNum(left);
       if (!this.paused && (left <= 0 || (this.endAt && t > this.endAt))) this.finish();
@@ -3292,7 +3292,7 @@
       bigShip(sx, sy, this.ids, t);
       /* the son, in a little cell window at the back of the ship */
       ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 17, 0, Math.PI * 2); ctx.fillStyle = '#FFD23F'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.save(); ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 15, 0, Math.PI * 2); ctx.clip(); var talk = this.ty.tick(t), mh = sonAt(sonFrame(talk), sx + 4, sy + 2, 0.75); ctx.restore(); this.ty.place({ mx: sx + 20, my: mh.my }, 'L');
+      ctx.save(); ctx.beginPath(); ctx.arc(sx + 4, sy - 30, 15, 0, Math.PI * 2); ctx.clip(); var talk = this.ty.tick(t), mh = sonAt(sonFrame(talk), sx + 4, sy + 2, 0.75); ctx.restore(); this.ty.place({ fr: sx + 21, my: mh.my }, 'L');
       ctx.fillStyle = '#000'; for (var b = -12; b <= 12; b += 6) ctx.fillRect(Math.round(sx + 4 + b), sy - 46, 2, 32);
       if (e > 8600 && e < 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp((e - 8600) / 900, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); }
       if (e >= 10200) { ctx.fillStyle = 'rgba(255,255,255,' + clamp(1 - (e - 10200) / 1200, 0, 1) + ')'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(11,6,32,' + clamp((e - 10200) / 1200, 0, 0.6) + ')'; ctx.fillRect(0, 0, W, H); }
