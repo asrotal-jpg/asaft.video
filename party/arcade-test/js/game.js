@@ -3089,13 +3089,20 @@
     }
   });
 
+  /* angle on an ellipse at a fraction of its perimeter, so stations are evenly spaced (no crowding at the sides) */
+  function arcAng(rx, ry, f) {
+    var N = 720, L = [0], tot = 0, i, a0, a1;
+    for (i = 1; i <= N; i++) { a0 = -Math.PI / 2 + (i - 1) * 2 * Math.PI / N; a1 = a0 + 2 * Math.PI / N; tot += Math.hypot(rx * (Math.cos(a1) - Math.cos(a0)), ry * (Math.sin(a1) - Math.sin(a0))); L.push(tot); }
+    var want = f * tot; for (i = 1; i <= N; i++) if (L[i] >= want) break;
+    return -Math.PI / 2 + i * 2 * Math.PI / N;
+  }
   /* ---------- the son behind bars ---------- */
   S.son_caught = {
     hold: 99999,
     enter: function (o) {
       o = o || {}; this.ty = new Typer(['אני אספר לאמא!!', 'ותחזירו לי את המיניוואן!'], 55);
       G.phase = 'son_caught'; snPub({ self: o.self ? 1 : 0 });
-      title(o.self ? 'נגמר הזמן... הבן נכנס לתא בעצמו' : 'הבן במעצר!', 20, 'font-size:' + (o.self ? 24 : 34) + 'px;color:#FFD23F');
+      title('הבן במעצר!', 20, 'font-size:34px;color:#FFD23F');
       sub(o.self ? '+20 לכולם' : '+60 לכולם, ועוד בונוס למי שחסם', 66, 'font-size:16px');
       var self = this; SFX.clunk();
       at(1200, function () { self.ty.say(0); }); at(3600, function () { self.ty.say(1); });
@@ -3175,8 +3182,8 @@
       this.ring = [outer, inner];
       this.tile = {}; this.order2 = [];
       this.ids.forEach(function (p, i) {
-        var r = i < outer ? 0 : 1, j = r ? i - outer : i, m = r ? inner : outer, a = -Math.PI / 2 + (j + 0.5) * 2 * Math.PI / m;
-        var rx = r ? 150 : 280, ry = r ? 66 : 136;
+        var r = i < outer ? 0 : 1, j = r ? i - outer : i, m = r ? inner : outer;
+        var rx = r ? 150 : 280, ry = r ? 66 : 136, a = arcAng(rx, ry, (j + 0.5) / m);
         self.tile[p] = { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry, r: r, s: n > 30 ? 0.7 : n > 18 ? 0.85 : 1 };
       });
     },
