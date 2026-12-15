@@ -5,7 +5,7 @@
   var NP = +(new URLSearchParams(location.search).get('np') || 8), V = Date.now();
   var L = document.getElementById('log'), lines = [], errs = [], bad = [], tl = [];
   function log(s) { lines.push(new Date().toTimeString().slice(0, 8) + ' ' + s); if (lines.length > 400) lines.shift(); }
-  function paint() { L.textContent = 'SCENE ' + scn() + ' | phones ' + phones.filter(function (p) { return p.ok; }).length + '/' + NP + ' | ERR ' + errs.length + ' | BAD ' + bad.length + '\n' +
+  function paint() { if (paint.n = (paint.n || 0) + 1, paint.n % 4) return; L.textContent = 'SCENE ' + scn() + ' | phones ' + phones.filter(function (p) { return p.ok; }).length + '/' + NP + ' | ERR ' + errs.length + ' | BAD ' + bad.length + '\n' +
     (errs.length ? 'ERRORS:\n' + errs.slice(-6).join('\n') + '\n' : '') + (bad.length ? 'BAD:\n' + bad.slice(-6).join('\n') + '\n' : '') + 'TIMELINE: ' + tl.join(' > ') + '\n' + lines.slice(-8).join('\n'); }
   var FACES = (window.LIVE_FACES || []).slice(0, NP);
   var tvF = document.getElementById('tv'); tvF.src = 'live.html?nobots&v=' + V;
@@ -59,8 +59,8 @@
   function agent(ph, s) {
     var w = ph.f.contentWindow, d = w.document, $ = function (q) { return d.querySelector(q); };
     var sp = $('#spop'); if (sp && $('#spok')) { fire(w, $('#spok'), 'click'); return; }
-    var tx = d.body ? d.body.textContent || '' : '';
-    if (/undefined|NaN|\[object/.test(tx)) { var m = ph.id + ' @' + s + ': ' + tx.replace(/\s+/g, ' ').slice(0, 120); if (bad.indexOf(m) < 0) bad.push(m); }
+    var on = d.querySelector('.screen.on') || d.body, tx = on ? on.innerText || on.textContent || '' : '', mt = tx.match(/.{0,40}(undefined|NaN|\[object).{0,40}/);
+    if (mt) { var m = ph.id + ' @' + s + ': ' + mt[0].replace(/\s+/g, ' '); if (bad.indexOf(m) < 0) bad.push(m); }
     if (s === 'menu') { if (!ph.voted) { var g = d.querySelectorAll('.gbtn:not([disabled])'); if (g.length) { ph.voted = 1; fire(w, g[ph.i % g.length], 'click'); } } return; }
     var hold = $('#hold'); if (hold && !hold.classList.contains('on')) { fire(w, hold, 'pointerdown'); return; }
     var boom = $('#boom'); if (boom && boom.classList.contains('ready') && !ph.boomed) { ph.boomed = 1; fire(w, boom, 'click'); log('Asaf pressed self-destruct'); return; }

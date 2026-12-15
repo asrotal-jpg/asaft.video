@@ -2127,7 +2127,8 @@
   }
   var _menuEnter = S.menu.enter, _menuOver = S.menu.over;
   S.menu.enter = function () { _menuEnter.apply(this, arguments); if (spaceDue()) at(5500, menuBreak); };
-  S.menu.over = function () { if (spaceDue()) { stopListen(); menuBreak(); return; } return _menuOver.apply(this, arguments); };
+  /* everyone voting fast doesn't end the vote early: the break comes at its time, while the vote is still on the screen */
+  S.menu.over = function () { if (spaceDue()) { if (now() - t0 >= 5400) { stopListen(); menuBreak(); } return; } return _menuOver.apply(this, arguments); };
 
   /* ----- sounds: files from Pixabay with synth fallbacks. No alarms, no real explosions. ----- */
   Object.assign(SFX, {
