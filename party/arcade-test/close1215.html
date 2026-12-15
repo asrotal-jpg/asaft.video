@@ -1,7 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>close</title><pre id="o">...</pre>
-<script>
-var B='https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app/game';
-fetch(B+'.json',{method:'PATCH',body:JSON.stringify({at:0})}).then(function(r){return r.text().then(function(t){return r.status+' '+t;});})
-.then(function(s){return fetch(B+'/phase.json').then(function(r){return r.text()}).then(function(p){return fetch(B+'/at.json').then(function(r){return r.text()}).then(function(a){document.getElementById('o').textContent='patch: '+s+'\nphase: '+p+'\nat: '+a;});});})
-.catch(function(e){document.getElementById('o').textContent='ERR '+e;});
-</script>
