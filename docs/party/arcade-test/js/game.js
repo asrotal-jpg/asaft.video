@@ -2809,7 +2809,7 @@
 
   /* ---------- the card before each stage ---------- */
   var SN_BRIEF = {
-    1: { t: 'בורחים מהמעבדה', s: 'אתם קשורים למיטות. לוחצים כדי לשחרר את הרצועות, אבל כשהבן מסתובב, קופאים! מי שזז כשהוא מסתכל, חוזר להתחלה.' },
+    1: { t: 'בורחים מהמעבדה', s: 'אתם קשורים למיטות. משפשפים או מקישים על המסך כדי לשחרר את הרצועות, אבל כשהבן מסתובב, קופאים! מי שזז כשהוא מסתכל, חוזר להתחלה.' },
     2: { t: 'כולאים את הבן', s: 'הבן ברח למסדרונות! לכל אחד יש דלת. סוגרים אותה כדי לחסום אותו, ודוחפים אותו לתא המעצר. דלת נפתחת שוב אחרי 5 שניות.' },
     3: { t: 'משתלטים על החללית', s: 'לכל אחד יש עמדה עם כפתורים מוזרים. בטלפון כתוב לכם מה להגיד למישהו אחר. צעקו לו! רק הוא יכול ללחוץ.' }
   };
@@ -2845,12 +2845,12 @@
   function trail(x0, y0, x1, y1, t) { for (var k = 1; k <= 4; k++) { var f = k / 5; sR(x0 + (x1 - x0) * f - 2, y0 + (y1 - y0) * f - 2 + ((k + Math.floor(t / 120)) % 2), 4, 4, '#B8A8FF'); } }
 
   /* ---------- 1. escape the lab: red light, green light with straps ---------- */
-  var ESC_NEED = 25;
+  var ESC_NEED = 45;
   S.son_escape = Object.assign({}, timed, {
     enter: function () {
       var s = secs(50), self = this; this.startT(s);
       this.eid = SN.id + '-e'; this.ids = shuffle(presentIds()); this.cnt = {}; this.free = {}; this.freeT = {}; this.caughtT = {};
-      this.st = 'back'; this.stEnd = now() + 3500 + Math.random() * 2000; this.endAt = 0; this.lookT = 0;
+      this.st = 'back'; this.stEnd = now() + 2600 + Math.random() * 1400; this.endAt = 0; this.lookT = 0;
       this.lay();
       snOff(); snListen('esc/' + this.eid, function (v) { self.onV(v || {}); });
       G.phase = 'son_escape'; this.ext = { snid: SN.id, eid: this.eid, look: 0, warn: 0, need: ESC_NEED, secs: s, ends: Date.now() + s * 1000 };
@@ -2884,6 +2884,7 @@
       var self = this, t = now();
       Object.keys(v).forEach(function (p) {
         var n = +v[p] || 0, was = self.cnt[p] || 0;
+        if (self.free[p] || (n < was && n !== 0)) return;
         if (n < was && n === 0 && !self.free[p]) { self.caughtT[p] = t; SFX.buzz(); }
         self.cnt[p] = n;
         if (n >= ESC_NEED && !self.free[p] && self.bed[p]) { self.free[p] = 1; self.freeT[p] = t; SFX.coin(); }
@@ -3000,7 +3001,7 @@
     press: function (p, i) {
       var e = this.edges[i], t = now(); if (!e || e.o !== p || this.done) return;
       if (t < e.cu || t < e.cd) return;
-      var hold = 5000 + Math.min(4000, Math.max(0, (t - this.t0) / 1000 - 30) * 120); e.cu = t + hold; e.cd = t + hold + 2000; SFX.clunk();
+      var hold = 5000; e.cu = t + hold; e.cd = t + hold + 2000; SFX.clunk();
     },
     open: function (e) { return now() >= e.cu; },
     adj: function (u) { return this.edges.filter(function (e) { return e.a === u || e.b === u; }); },
@@ -3012,7 +3013,10 @@
         while (q.length) { var u = q.shift(); if (dist[u] >= 3) continue; this.adj(u).forEach(function (e) { var v = e.a === u ? e.b : e.a; if (dist[v] == null) { dist[v] = dist[u] + 1; q.push(v); } }); }
         this.edges.forEach(function (e) {
           if (!e.o) return; var d = Math.min(dist[e.a] == null ? 9 : dist[e.a], dist[e.b] == null ? 9 : dist[e.b]);
-          if (d > 2) return; var c = near[e.o]; if (!c || d < c[0]) near[e.o] = [d, e.i];
+          if (d > 2) return; var c = near[e.o];
+          /* the door right next to him: does it lead toward the cell? then players should leave it open */
+          var tc = 0; if (d === 0) { var v = e.a === self.son ? e.b : e.a; tc = self.dist(v) < self.dist(self.son) ? 1 : 0; }
+          if (!c || d < c[0] || (d === c[0] && !tc && c[2])) near[e.o] = [d, e.i, tc];
         });
       }
       var key = JSON.stringify(near);
@@ -3029,7 +3033,15 @@
         cand.push({ v: v, w: w });
       });
       if (u === 0) cand.push({ v: -1, w: 0.15 + 3 * f });
-      if (!cand.length) { this.stuckT = now(); SFX.rattle(); this.nextMove = now() + 700; return; }
+      if (!cand.length) {
+        this.stuckT = now(); SFX.rattle(); this.nextMove = now() + 700;
+        /* worn out and boxed in: he kicks open the door toward the cell, so the stage always ends */
+        if (f >= 1 || (now() - this.t0) > 150000) {
+          var best = null; this.adj(u).forEach(function (e) { var v = e.a === u ? e.b : e.a; if (!best || self.dist(v) < best.d) best = { e: e, d: self.dist(v) }; });
+          if (best && best.d < d0) { best.e.cu = 0; best.e.cd = now() + 3000; SFX.clunk(); toast('הבן פרץ דלת!'); }
+        }
+        return;
+      }
       var tot = cand.reduce(function (a, c) { return a + c.w; }, 0), x = Math.random() * tot, pick = cand[0];
       for (var i = 0; i < cand.length; i++) { x -= cand[i].w; if (x <= 0) { pick = cand[i]; break; } }
       this.from = u; this.prev = u; this.moveT = now();
@@ -3147,7 +3159,7 @@
       var sts = shuffle(BR_ST);
       ids.forEach(function (p, i) { self.st[p] = sts[i] || ('עמדה ' + (i + 1)); var bb = shuffle(BR_B); self.bt[p] = shuffle([{ n: bb[0], t: 'b' }, { n: bb[1], t: 'b' }, { n: brPick(BR_K), t: 'k' }, Math.random() < 0.5 ? { n: brPick(BR_S), t: 's' } : { n: brPick(BR_L), t: 'l' }]); self.kv[p] = {}; self.lastB[p] = {}; self.tg[p] = ids[(i + 1) % n]; self.cnt[p] = 0; });
       ids.forEach(function (p) { self.order(p); });
-      snOff(); snListen('brp/' + this.bid, function (v) { v = v || {}; Object.keys(v).forEach(function (p) { var a = toArr(v[p]); if (a[1] != null && a[1] !== self.seq[p]) { self.seq[p] = a[1]; self.press(p, +a[0], +a[2] || 0); } }); });
+      snOff(); snListen('brp/' + this.bid, function (v) { v = v || {}; Object.keys(v).forEach(function (p) { var a = toArr(v[p]); if (a[1] != null && !(+a[1] <= (self.seq[p] || 0))) { self.seq[p] = +a[1]; self.press(p, +a[0], +a[2] || 0); } }); });
       G.phase = 'son_bridge'; this.ext = { snid: SN.id, bid: this.bid, need: this.need, got: 0, secs: s, ends: Date.now() + s * 1000 };
       pub(this.ext);
       this.yell = new Typer(BR_YELL, 45); this.yi = 0; this.lay();
@@ -3158,9 +3170,9 @@
     order: function (g) {
       var tg = this.tg[g], old = this.want[g], ks = [0, 1, 2, 3].filter(function (k) { return !old || k !== old.k; }), k = ks[Math.floor(Math.random() * ks.length)], c = this.bt[tg][k], cur = this.kv[tg][k] || 0;
       var v = c.t === 'k' ? [0, 1, 2, 3, 4, 5].filter(function (x) { return x !== cur; })[Math.floor(Math.random() * 5)] : c.t === 's' ? 1 - cur : c.t === 'l' ? 1 : (Math.random() < 0.4 ? 2 : 1);
-      var w = this.want[g] = { k: k, n: c.n, t: c.t, v: v }, say = brSay(w);
+      var w = this.want[g] = { k: k, n: c.n, t: c.t, v: v }, say = brSay(w); this.ordT = this.ordT || {}; this.ordT[g] = now();
       var o = tg === g ? 'תעשו בעצמכם: ' + say : 'תגידו ל' + snFirst(tg) + ': ' + say;
-      db.put('brg/' + this.bid + '/' + g, { st: this.st[g], c: this.bt[g], o: o, to: tg, tn: snFirst(tg), w: say, n: this.cnt[g] }).catch(function () {});
+      db.put('brg/' + this.bid + '/' + g, { st: this.st[g], c: this.bt[g], o: o, to: tg, tn: snFirst(tg), w: say, n: this.cnt[g], kv: this.kv[g] }).catch(function () {});
     },
     press: function (p, k, val) {
       if (this.done || !this.bt[p] || !this.bt[p][k]) return;
@@ -3197,6 +3209,7 @@
     },
     draw: function (t) {
       var self = this, k = clamp(this.got / this.need, 0, 1), D = this.deck;
+      if (!this.done && !this.endAt && this.ordT) this.ids.forEach(function (g) { if (t - (self.ordT[g] || t) > 12000) self.order(g); });
       spaceBg(t, 0.4 + k * 3);
       /* Earth through the top-right window, closer with every order */
       sR(W - 150, 14, 136, 92, '#0B0620', '#00E5D4', 3);
