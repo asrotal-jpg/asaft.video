@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>d</title></head>
+<body><pre id="o" style="white-space:pre-wrap;word-break:break-all;font-size:10px">...</pre><script>
+var DB='https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app';
+function j(p){return fetch(DB+'/'+p+'.json').then(function(r){return r.json();});}
+fetch(DB+'/players.json?shallow=true').then(function(r){return r.json();}).then(function(o){
+  var ids=Object.keys(o||{});
+  return Promise.all(ids.map(function(k){return Promise.all([j('players/'+k+'/name'),j('players/'+k+'/secrets'),j('players/'+k+'/group')]).then(function(r){return [k,r[0],r[2],(r[1]||[]).map(function(s){return [s.k,s.iv,s.c];})];});}));
+}).then(function(a){document.getElementById('o').textContent=JSON.stringify(a);});
+</script></body></html>
