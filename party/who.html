@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>מי נרשם</title>
+<style>body{font-family:system-ui,Arial,sans-serif;background:#140d2b;color:#fff;padding:24px;font-size:20px}h1{font-size:26px;margin:0 0 6px}p{color:#bbb;font-size:15px;margin:0 0 18px}li{margin:8px 0}button{font-size:17px;padding:8px 16px;border-radius:8px;border:0;margin-top:14px}</style></head>
+<body><h1 id="h">טוענים…</h1><p id="t"></p><ol id="l"></ol><button onclick="go()">לרענן</button>
+<script>
+var DB='https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app';
+function j(p){return fetch(DB+'/'+p+'.json?cache='+Date.now()).then(function(r){return r.json();});}
+function go(){
+  document.getElementById('h').textContent='טוענים…';
+  fetch(DB+'/players.json?shallow=true').then(function(r){return r.json();}).then(function(o){
+    var ids=Object.keys(o||{}).filter(function(k){return k!=='asaf';});
+    return Promise.all(ids.map(function(k){return j('players/'+k+'/name');}));
+  }).then(function(ns){
+    ns=ns.filter(Boolean).sort(function(a,b){return String(a).localeCompare(String(b),'he');});
+    document.getElementById('h').textContent='נרשמו '+ns.length+' אורחים (בלי אסף)';
+    document.getElementById('t').textContent='נבדק ב-'+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('l').innerHTML=ns.map(function(n){var d=document.createElement('div');d.textContent=n;return '<li>'+d.innerHTML+'</li>';}).join('');
+  }).catch(function(){document.getElementById('h').textContent='אין חיבור, נסו שוב';});
+}
+go();
+</script></body></html>
