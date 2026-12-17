@@ -76,7 +76,7 @@
     joined = true; last = '';
     api('PUT', 'present/' + me.id, Date.now()).catch(function () { setTimeout(checkIn, 3000); });
     if (BOSS) api('PUT', 'host/pid', me.id).catch(function () {});
-    J.show('s-game'); render(); keepAwake();
+    J.show('s-game'); render(); keepAwake(); leaveBtn();
   }
   function joinNew() {
     var rec = { name: me.name, group: me.group, head: me.head, secrets: [], ts: Date.now(), v: 2, late: 1 };
@@ -828,7 +828,7 @@
     if (!BOSS) return;
     if (!hbar) {
       hbar = document.createElement('div'); hbar.className = 'hostbar'; hbar.id = 'hostbar';
-      hbar.innerHTML = '<span>👑 השלט שלך</span><button class="hb" id="hbNext">הבא ▶</button><button class="hb alt hide" id="hbSkip">דלג</button><button class="hb alt hide" id="hbBq">שאלת יום הולדת</button>';
+      hbar.innerHTML = '<span>👑 השלט שלך</span><button class="hb" id="hbNext">הבא ▶</button><button class="hb alt hide" id="hbSkip">דלג</button><button class="hb alt hide" id="hbBq">שאלת יום הולדת</button><button class="hb alt" id="hbOut">מי עזב?</button>';
       var sec = $('s-game'); sec.insertBefore(hbar, sec.firstChild);
       $('hbNext').addEventListener('click', function () {
         if (Date.now() - nextAt < 700) return; nextAt = Date.now(); buzz(30);
@@ -837,10 +837,51 @@
       var cmd = function (c) { buzz(30); api('PUT', 'host/cmd', { c: c, t: Date.now() }).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); }); };
       $('hbSkip').addEventListener('click', function () { cmd('skip'); });
       $('hbBq').addEventListener('click', function () { cmd('bq'); });
+      $('hbOut').addEventListener('click', whoLeft);
     }
     var drink = G && G.game === 'drink';
     $('hbNext').classList.toggle('hide', !!(G && G.over));
     $('hbSkip').classList.toggle('hide', !drink); $('hbBq').classList.toggle('hide', !drink);
+  }
+
+  /* ---------- leaving in the middle: the guest taps "יוצאים", or Asaf takes out someone who left ---------- */
+  function leaveBtn() {
+    if (BOSS || $('leaveB')) return;
+    var b = document.createElement('button'); b.id = 'leaveB'; b.type = 'button'; b.textContent = 'עוזבים את המסיבה? ליציאה מהמשחק';
+    b.style.cssText = 'display:block;margin:28px auto 8px;background:none;border:0;color:#9E95C2;font:700 13px/1.2 Rubik,sans-serif;text-decoration:underline';
+    $('s-game').appendChild(b);
+    b.addEventListener('click', function () {
+      if (!confirm('לצאת מהמשחק? הפרצוף שלכם יירד מהמסך. אפשר לחזור בכל רגע.')) return;
+      api('DELETE', 'present/' + me.id).then(function () {
+        joined = false; last = ''; aKey = ''; aStop(); stopVotes(); b.style.display = 'none';
+        html('<div class="panel c"><p class="big">יצאתם מהמשחק</p><p class="small">תודה שבאתם! הפרצוף שלכם כבר לא על המסך.</p></div><button class="hb" id="backIn" style="display:block;margin:18px auto">חזרתי! להצטרף שוב ▶</button>');
+        $('backIn').addEventListener('click', function () { b.style.display = ''; checkIn(); });
+      }).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); });
+    });
+  }
+  function whoLeft() {
+    buzz(30);
+    var old = $('outBox'); if (old) { old.remove(); return; }
+    var box = document.createElement('div'); box.id = 'outBox';
+    box.style.cssText = 'margin:0 0 12px;padding:10px;background:#120A2A;border:3px solid #FFD23F;box-shadow:0 4px 0 #000';
+    box.innerHTML = '<p class="small" style="margin:0 0 8px">מי עזב? לחיצה מורידה אותו מהמשחק (אם יחזור ויפתח את הטלפון, הוא נכנס שוב).</p><div id="outList">טוען...</div>';
+    hbar.parentNode.insertBefore(box, hbar.nextSibling);
+    Promise.all([api('GET', 'present')]).then(function (r) {
+      var pres = r[0] || {}, names = (G && G.names) || {};
+      var ids = Object.keys(pres).filter(function (p) { return p !== me.id && typeof pres[p] === 'number' && Date.now() - pres[p] < 12 * 3600e3; });
+      var list = $('outList'); if (!list) return;
+      if (!ids.length) { list.textContent = 'אין אף אחד אחר במשחק כרגע.'; return; }
+      list.innerHTML = '';
+      ids.sort(function (a, b) { return String(names[a] || a).localeCompare(String(names[b] || b), 'he'); }).forEach(function (p) {
+        var nmx = names[p] || '?';
+        var bt = document.createElement('button'); bt.className = 'hb alt'; bt.style.margin = '4px'; bt.textContent = nmx + ' ✕';
+        bt.addEventListener('click', function () {
+          if (!confirm('להוריד את ' + nmx + ' מהמשחק?')) return;
+          api('DELETE', 'present/' + p).then(function () { bt.remove(); }).catch(function () { J.modal('אין חיבור', 'נסו שוב.'); });
+        });
+        list.appendChild(bt);
+      });
+    }).catch(function () { var l = $('outList'); if (l) l.textContent = 'אין חיבור. נסו שוב.'; });
   }
 
   /* ---------- Asaf's remote (?boss) ---------- */
