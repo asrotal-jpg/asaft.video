@@ -10,6 +10,7 @@
   }, window.SF_CONFIG || {});
   if (Q.get('db')) CFG.db = Q.get('db');
   if (Q.has('test')) CFG.db = CFG.db.replace(/\/+$/, '') + '/test';
+  var FAM = Q.has('fam'); if (FAM) CFG.db = CFG.db.replace(/\/+$/, '') + '/fam';
   if (Q.get('secs')) CFG.voteSecs = CFG.mixSecs = CFG.finalSecs = +Q.get('secs');
   if (Q.get('r1')) CFG.r1Max = +Q.get('r1');
   if (Q.get('r2')) CFG.r2Max = +Q.get('r2');
@@ -43,7 +44,18 @@
     }
     return { r1: [], r2: [], r3: [], couples: [] };
   }
-  var CONTENT = loadContent();
+  var CONTENT = FAM ? { r1: [], r2: [], r3: [], couples: [] } : loadContent();
+  /* family stories arrive with each sign-up, lightly scrambled; the first of each person's two opens the game, the second waits for the final */
+  var FKEY = 'SECRET-FIGHTER-ASAF-2026';
+  function unfam(t) { try { var b = atob(t), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i) ^ FKEY.charCodeAt(i % FKEY.length); return new TextDecoder().decode(u); } catch (e) { return ''; } }
+  function famStories(pid, rec) {
+    var st = (rec.stories || []).map(unfam).filter(function (x) { return x && x.trim(); });
+    ['r1', 'r3'].forEach(function (k) { CONTENT[k] = CONTENT[k].filter(function (q) { return q.owner !== pid; }); });
+    if (st[0]) CONTENT.r1.push({ id: 'f1_' + pid, text: st[0].trim(), owner: pid });
+    if (st[1]) CONTENT.r3.push({ id: 'f3_' + pid, text: st[1].trim(), owner: pid });
+    var seed = function (q) { var h = 0; for (var i = 0; i < q.id.length; i++) h = (h * 31 + q.id.charCodeAt(i)) | 0; return h; };
+    CONTENT.r1.sort(function (a, b) { return seed(a) - seed(b); }); CONTENT.r3.sort(function (a, b) { return seed(a) - seed(b); });
+  }
 
   /* ============================================================ assets */
   var A = {}, MF = Object.assign({}, window.SF_ASSETS || {}, window.AR_ASSETS || {});
@@ -158,6 +170,7 @@
     var pl = P[pid] || (P[pid] = { pid: pid });
     pl.name = String(rec.name).trim(); pl.group = rec.group || 'home';
     pl.first = pl.name.split(/\s+/)[0];
+    if (FAM) famStories(pid, rec);
     if (rec.head && rec.head !== pl.src) {
       pl.src = rec.head;
       var im = new Image();
@@ -629,15 +642,17 @@
       G.round = r; G.rq = buildRound(r); G.qi = 0; this.r = r; this.fight = 0; save();
       playMusic(r === 1 ? 'jerusalem' : 'telaviv');
       G.phase = 'intro'; pub({ n: G.rq.length });
-      if (!G.rq.length) el('note', 'אין סודות מוכנים לסבב הזה · רווח כדי לדלג', 'top:300px;font-size:15px;color:#FF8A9F');
+      if (FAM && G.rq.length) el('atitle', 'מי סיפר על אסף?', 'top:166px;font-size:34px;color:#FFE14A');
+      if (FAM && G.rq.length) el('note', 'על המסך יופיע סיפור מהילדות של אסף · בטלפון בוחרים מי סיפר', 'top:236px;font-size:15px;color:#FFF4E0');
+      if (!G.rq.length) el('note', (FAM ? 'אין סיפורים מוכנים' : 'אין סודות מוכנים לסבב הזה') + ' · רווח כדי לדלג', 'top:300px;font-size:15px;color:#FF8A9F');
       else if (r === 2) el('note', 'בכל סיפור מעורבבים שני סודות של שני אנשים · בחרו שני פרצופים', 'top:224px;font-size:15px;color:#FFF4E0');
     },
     draw: function (t) {
       var r = this.r, st = STYLE[r], age = t - t0;
       bg(r === 1 ? 'bg_jerusalem' : 'bg_telaviv', 0.35);
       if (age > 150) sprC('c_' + st + '_round' + r, W / 2, 104);
-      if (age > 700) sprC('c_' + st + '_title_r' + r, W / 2, 162);
-      if (this.fight) sprC('c_' + st + '_fight', W / 2, 258);
+      if (age > 700 && !FAM) sprC('c_' + st + '_title_r' + r, W / 2, 162);
+      if (this.fight && !FAM) sprC('c_' + st + '_fight', W / 2, 258);
     },
     next: function () {
       if (!G.rq.length) { go('scores'); return; }
@@ -734,13 +749,16 @@
         SFX.whoosh();
         owners.forEach(function (o, i) { self.state[i] = 'face'; self.masks.push({ x: self.xs[i], t: now(), dir: mix ? (i ? 1 : -1) : -1 }); });
         var nms = owners.map(function (o) { return '<span style="color:' + (TC[G.teams[o]] || ['#fff'])[0] + '">' + esc(nm(o)) + '</span>'; });
-        el('owner', (mix ? 'הסודות של ' + nms.join(' ו') : 'הסוד של ' + nms[0]) + '!', 'top:' + nameTop + 'px');
+        el('owner', (FAM ? 'הסיפור של ' + nms[0] : mix ? 'הסודות של ' + nms.join(' ו') : 'הסוד של ' + nms[0]) + '!', 'top:' + nameTop + 'px');
         self.actors.forEach(function (a) { if (owners.some(function (o) { return G.teams[o] === a.team; })) a.sweat = true; });
       });
       T += 1500;
       res.owners.forEach(function (o, i) {
         var tx = self.xs[i];
-        if (o.correct.length) {
+        if (o.correct.length && FAM) {
+          at(T, function () { SFX.coin(); self.actors.forEach(function (a) { if (o.correct.indexOf(a.team) >= 0) { a.pose = 'cheer'; a.sweat = false; } }); });
+          T += 900;
+        } else if (o.correct.length) {
           at(T, function () {
             self.actors.forEach(function (a) {
               if (o.correct.indexOf(a.team) < 0) return;
@@ -765,6 +783,12 @@
           });
         }
         at(T, function () {
+          if (FAM) {
+            var none = !o.correct.length; self.state[i] = none ? 'won' : 'face';
+            if (none) { SFX.win(); self.actors.forEach(function (a) { if (a.team === o.team) { a.pose = 'cheer'; a.sweat = false; } }); }
+            el('note', none ? 'אף אחד לא ניחש!' : 'ניחשו נכון: ' + o.correct.map(function (t) { return '<span style="color:' + TC[t][0] + '">' + TNAME[t] + '</span>'; }).join(', '), 'top:' + (self.capY + 6) + 'px;font-size:20px');
+            return;
+          }
           self.state[i] = o.fate === 'dead' ? 'dead' : o.fate === 'won' ? 'won' : 'hurt';
           self.call = { name: 'c_' + st + '_' + (o.fate === 'dead' ? 'ko' : o.fate === 'won' ? 'won' : 'hurt'), t: now(), dur: 1700 };
           if (o.fate === 'dead') { SFX.ko(); shake = now(); } else if (o.fate === 'won') SFX.win(); else SFX.fall();
@@ -777,7 +801,7 @@
         self.actors.forEach(function (a) {
           var r = res.teams[a.team];
           var owner = res.owners.some(function (o) { return o.team === a.team; });
-          if (!owner && r && r.hits === 0 && !a.lying) { a.lying = true; a.dizzy = true; fell = true; }
+          if (!FAM && !owner && r && r.hits === 0 && !a.lying) { a.lying = true; a.dizzy = true; fell = true; }
         });
         if (fell) SFX.fall();
       });
@@ -807,7 +831,7 @@
           drawSecret('dead', self.res.owners[i].pid, x + dx, SFOOT, { flip: fl2 });
           dizzy(x + dx + (fl2 ? 40 : -40), SFOOT - 62, t);
         } else drawSecret(self.state[i], self.res.owners[i].pid, x, SFOOT, { flip: mix && i === 0, dx: fl });
-        segBar(Math.max(1, self.res.owners[i].att.length), self.lost[i], x, BARY);
+        if (!FAM) segBar(Math.max(1, self.res.owners[i].att.length), self.lost[i], x, BARY);
       });
       drawActors(this.actors, t);
       this.fx.forEach(function (f) { var a = t - f.t; if (a < 450) burst(f.x, f.y, 24 + a / 28, ['#000000', f.c, '#FFE14A', '#FFFFFF'], 10, a / 200); });
@@ -847,7 +871,7 @@
         el('row', '<span style="color:' + TC[t][0] + '">' + TNAME[t] + '</span>', 'top:' + (y + 10) + 'px;right:96px');
         el('row', '<span style="font:700 12px Rubik;color:#C9BFE8;white-space:nowrap">' + ms + '</span>', 'top:' + (y + 40) + 'px;right:96px;max-width:270px;overflow:hidden');
       });
-      var nxt = G.round === 3 ? 'ממשיכים לקרב הבוס' : G.qi < G.rq.length ? 'ממשיכים מאותו מקום' : G.round <= 1 ? 'הבא בתור: המיקסר' : 'הבא בתור: קרב הבוס';
+      var nxt = G.round === 3 ? 'ממשיכים לקרב הבוס' : G.qi < G.rq.length ? 'ממשיכים מאותו מקום' : G.round <= 1 && !FAM ? 'הבא בתור: המיקסר' : FAM ? 'הבא בתור: הגמר נגד אסף' : 'הבא בתור: קרב הבוס';
       el('note', nxt + ' · רווח', 'top:404px;font-size:13px');
       SFX.win();
     },
@@ -868,7 +892,7 @@
     next: function () {
       if (G.round === 3) { playMusic('boss'); go('fvote'); return; }
       if (G.qi < G.rq.length) { go('vote'); return; }
-      if (G.round <= 1) go('intro', 2); else go('finalIntro');
+      if (G.round <= 1 && !FAM) go('intro', 2); else go('finalIntro');
     }
   };
 
@@ -907,7 +931,7 @@
       this.actors = finalActors(); playMusic('boss'); SFX.fight();
       G.phase = 'final_intro'; pub({ fin: G.fin, hp: G.hp });
       el('owner', '<span style="color:' + TC[G.fin][0] + '">' + TNAME[G.fin] + '</span> נגד הבוס', 'top:206px;right:250px');
-      el('note', 'הקבוצה מנחשת יחד, הבוס מנחש לבד.<br>מי שצודק כשהשני טועה מרביץ · שתי מכות וזה נגמר.', 'top:244px;left:40px;right:250px;font-size:14px;color:#1B1B3A;text-shadow:none');
+      el('note', FAM ? 'הקבוצה מנחשת יחד, אסף מנחש לבד.<br>צדקתם ואסף טעה? אסף חוטף. אסף צדק ואתם לא? יורד לכם לב · פעמיים וזה נגמר.' : 'הקבוצה מנחשת יחד, הבוס מנחש לבד.<br>מי שצודק כשהשני טועה מרביץ · שתי מכות וזה נגמר.', 'top:244px;left:40px;right:250px;font-size:14px;color:#1B1B3A;text-shadow:none');
     },
     draw: function (t) {
       bg('bg_room'); drawBoss(); drawActors(this.actors, t); duelHud(null);
@@ -961,11 +985,11 @@
       this.headY = bottom + 40; this.capY = bottom + 40 + 92;
       SFX.buzz(); this.call = { name: 'c_pop_time', t: now(), dur: 850 }; duck(true);
       at(950, function () {
-        el('owner', 'הסוד של <span style="color:' + TC[G.teams[o]][0] + '">' + esc(nm(o)) + '</span>!', 'top:' + (bottom + 6) + 'px;left:96px;right:200px');
+        el('owner', (FAM ? 'הסיפור של' : 'הסוד של') + ' <span style="color:' + TC[G.teams[o]][0] + '">' + esc(nm(o)) + '</span>!', 'top:' + (bottom + 6) + 'px;left:96px;right:200px');
         self.owner = o; SFX.whoosh();
         var lines = [];
         lines.push((tr ? '✓ ' : '✗ ') + TNAME[G.fin] + ': ' + (tAns ? esc(nm(tAns)) : 'אין תשובה'));
-        lines.push((br ? '✓ ' : '✗ ') + 'הבוס: ' + (bAns ? esc(nm(bAns)) : 'אין תשובה'));
+        lines.push((br ? '✓ ' : '✗ ') + (FAM ? 'אסף: ' : 'הבוס: ') + (bAns ? esc(nm(bAns)) : 'אין תשובה'));
         el('answers', lines.join('<br>'), 'top:' + (self.capY + 54) + 'px');
       });
       at(2400, function () {
@@ -976,6 +1000,9 @@
             self.actors.forEach(function (a) { a.pose = 'punch'; });
             self.call = { name: 'c_pop_hit', t: now(), dur: 1400 };
           });
+        } else if (self.out === 'boss' && FAM) {
+          G.hp.team--; SFX.fall(); self.call = { name: 'c_pop_won', t: now(), dur: 10 };
+          el('note', 'אסף צדק · יורד לכם לב', 'top:' + (self.capY + 20) + 'px;left:96px;right:200px;font-size:20px;color:#FFE14A');
         } else if (self.out === 'boss') {
           self.bossT = now();
           at(now() - t0 + 320, function () {
@@ -990,8 +1017,9 @@
       at(3900, function () {
         if (self.out === 'team') self.actors.forEach(function (a) { a.pose = 'guard'; moveTo(a, a.hx, a.hy, 360, 0, 26); });
         if (G.hp.boss <= 0 || G.hp.team <= 0) {
-          SFX.ko(); shake = now(); self.ko = now(); self.call = { name: 'c_pop_ko', t: now(), dur: 1e9 };
-          if (G.hp.team <= 0) self.actors.forEach(function (a) { a.lying = true; a.dizzy = true; });
+          if (FAM && G.hp.team <= 0) { self.ko = now(); SFX.lose(); }
+          else { SFX.ko(); shake = now(); self.ko = now(); self.call = { name: 'c_pop_ko', t: now(), dur: 1e9 }; }
+          if (G.hp.team <= 0 && !FAM) self.actors.forEach(function (a) { a.lying = true; a.dizzy = true; });
         }
         save();
         pub({ qid: G.qid, n: 1, text: q.text, fin: G.fin, hp: G.hp, done: true, res: { owner: o, team: tAns, boss: bAns, out: self.out, ko: !!self.ko } });
@@ -1025,13 +1053,13 @@
     enter: function (who) {
       this.who = who; G.phase = 'end'; save(); pub({ winner: who, fin: G.fin });
       this.actors = finalActors();
-      this.actors.forEach(function (a) { if (who === 'team') a.pose = 'cheer'; else { a.lying = true; a.dizzy = true; } });
+      this.actors.forEach(function (a) { if (who === 'team') a.pose = 'cheer'; else if (!FAM) { a.lying = true; a.dizzy = true; } });
       playMusic('title'); if (who === 'team') SFX.win(); else SFX.lose();
       this.conf = [];
       for (var i = 0; i < 140; i++) this.conf.push({ x: Math.random() * W, y: -Math.random() * H, v: 40 + Math.random() * 80, c: ['#FF2E4D', '#29ADFF', '#1FD15A', '#FFD23F', '#FF77A8', '#FFF4E0'][i % 6], w: Math.random() * 6 });
       var names = members(G.fin).map(function (p) { return esc(nm(p)); }).join(' · ');
       if (who === 'team') el('owner', '<span style="color:' + TC[G.fin][0] + '">' + TNAME[G.fin] + '</span> ניצחו את הבוס!<div style="font:700 14px Rubik;margin-top:8px">' + names + '</div>', 'top:142px');
-      else el('owner', 'הבוס נשאר אלוף', 'top:142px');
+      else el('owner', FAM ? 'אסף נשאר אלוף' : 'הבוס נשאר אלוף', 'top:142px');
       this.last = now();
     },
     draw: function (t) {
@@ -1063,6 +1091,10 @@
     drink: { he: 'הכי סביר', cab: 'cab_drink', mus: 'drink' }
   };
   var GK = ['sf', 'sumo', 'whack', 'half', 'drink'];
+  /* the family evening: stories about Asaf instead of secrets, nobody's face gets hit but his */
+  if (FAM) { GAMES.sf.he = 'מי סיפר על אסף?'; GAMES.whack.he = 'הכה את אסף'; }
+  function hostHere() { return !!HOST && isPresent(HOST); }
+  function gameOff(k) { return k === 'sf' ? sfOff() : FAM && k === 'whack' ? !hostHere() : false; }
   var CITY = { bezalel: 'ירושלים', home: 'המרכז' };
   function sfOff() { return !hasContent() || (AR.played.sf || 0) >= 1; }
   function addPts(ids, v) { ids.forEach(function (p) { AR.ps[p] = (AR.ps[p] || 0) + v; }); }
@@ -1170,7 +1202,8 @@
       if (this.saved) el('note', 'יש ערב שנעצר באמצע · <b>R</b> כדי להמשיך ממנו', 'top:330px;font-size:14px');
       if (DEMO) el('note', 'מצב הדגמה: שחקנים מדומים, בלי טלפונים', 'top:358px;color:#FF8A9F');
       else {
-        if (sfOff()) el('note', 'קובץ הסודות עוד לא בתיקייה, אז לוחמי הסודות כבוי. כל השאר עובד.', 'top:358px;font-size:12px;color:#FF8A9F');
+        if (FAM) el('note', 'ערב משפחתי · ' + (CONTENT.r1 || []).length + ' סיפורים על אסף נטענו', 'top:358px;font-size:12px;color:#FFE14A');
+        else if (sfOff()) el('note', 'קובץ הסודות עוד לא בתיקייה, אז לוחמי הסודות כבוי. כל השאר עובד.', 'top:358px;font-size:12px;color:#FF8A9F');
         el('note', '<b>D</b> · הדגמה עם שחקנים מדומים', 'top:382px;font-size:12px');
       }
     },
@@ -1235,16 +1268,16 @@
       if (!G.sid) G.sid = Date.now().toString(36);
       AR.game = null; G.phase = 'lobby'; pub();
       el('note', 'סרקו כדי להצטרף', 'top:292px;left:0;right:auto;width:196px;font-size:15px;color:#FFF4E0');
-      el('note', 'asaft.video/party', 'top:314px;left:0;right:auto;width:196px;font-size:12px');
+      el('note', FAM ? 'asaft.video/party/?fam' : 'asaft.video/party', 'top:314px;left:0;right:auto;width:196px;font-size:12px');
       el('note', 'ובמסיבה לוחצים <b>אני כאן</b>', 'top:334px;left:0;right:auto;width:196px;font-size:12px');
       this.count = el('note', '', 'top:12px;left:212px;right:0;font-size:16px;color:#FFE14A');
-      this.lj = el('lbl', 'האוטובוס מירושלים', 'top:96px;left:212px;width:552px');
-      this.lt = el('lbl', 'האוטובוס מהמרכז', 'top:262px;left:212px;width:552px');
+      this.lj = el('lbl', FAM ? 'האוטובוס המשפחתי' : 'האוטובוס מירושלים', 'top:96px;left:212px;width:552px');
+      this.lt = el('lbl', FAM ? '' : 'האוטובוס מהמרכז', 'top:262px;left:212px;width:552px');
     },
     draw: function (t) {
       bg('bg_room', 0.5);
       spr('arcade_logo', 16, 10, { s: 2 });
-      if (A.qr) { ctx.fillStyle = '#000'; ctx.fillRect(36, 160, 124, 124); ctx.fillStyle = '#FFF4E0'; ctx.fillRect(40, 164, 116, 116); spr('qr', 44, 168, { s: 4 }); }
+      if (A.qr) { ctx.fillStyle = '#000'; ctx.fillRect(36, 160, 124, 124); ctx.fillStyle = '#FFF4E0'; ctx.fillRect(40, 164, 116, 116); if (FAM && A.qrfam) spr('qrfam', 44 + (108 - A.qrfam.width * 4) / 2, 168 + (108 - A.qrfam.height * 4) / 2, { s: 4 }); else spr('qr', 44, 168, { s: 4 }); }
       var g = busGroups(), all = g.jlm.concat(g.tlv);
       all.forEach(function (p) { if (!aseen[p]) { aseen[p] = t; SFX.jump(); toast(nm(p) + ' עלה/תה לאוטובוס!'); } });
       if (HOST && isPresent(HOST) && !aseen[HOST]) { aseen[HOST] = t; SFX.horn(); toast('אסף בהגה!'); }
@@ -1319,7 +1352,7 @@
     enter: function () {
       AR.n++; this.mqid = G.sid + '-m' + AR.n; G.votes = {}; this.pickT = 0; this.win = null; this.hl = null; this.chosen = false;
       var s = secs(14);
-      this.list = GK.map(function (k) { return { k: k, off: k === 'sf' && sfOff() }; });
+      this.list = GK.map(function (k) { return { k: k, off: gameOff(k) }; });
       this.startT(s); AR.game = null; G.phase = 'menu';
       pub({ mqid: this.mqid, games: this.list.map(function (g) { return { k: g.k, he: GAMES[g.k].he, off: g.off, n: AR.played[g.k] || 0 }; }), secs: s, ends: Date.now() + s * 1000 });
       listenVotes(this.mqid); playM('lobby');
@@ -1327,13 +1360,13 @@
       sub('מצביעים בטלפון · הכי הרבה קולות מנצח', 50);
       this.list.forEach(function (g, i) {
         el('lbl', GAMES[g.k].he + (AR.played[g.k] ? '<br><span style="font-size:10px;color:#C9BFE8">שיחקנו ×' + AR.played[g.k] + '</span>' : ''), 'top:358px;left:' + cabX(i) + 'px;width:128px');
-        if (g.off) el('lbl', hasContent() ? 'הסודות כבר נחשפו' : 'אין סודות', 'top:230px;left:' + cabX(i) + 'px;width:128px;color:#FF8A9F');
+        if (g.off) el('lbl', g.k === 'whack' ? 'אסף לא כאן' : FAM ? (hasContent() ? 'כבר שיחקנו' : 'אין סיפורים') : hasContent() ? 'הסודות כבר נחשפו' : 'אין סודות', 'top:230px;left:' + cabX(i) + 'px;width:128px;color:#FF8A9F');
       });
       if (DEMO) demoMenu(this.mqid);
     },
     tally: function () {
       var c = {}, v = G.votes || {};
-      Object.keys(v).forEach(function (p) { var k = v[p]; if (isPresent(p) && GAMES[k] && !(k === 'sf' && sfOff())) c[k] = (c[k] || 0) + 1; });
+      Object.keys(v).forEach(function (p) { var k = v[p]; if (isPresent(p) && GAMES[k] && !gameOff(k)) c[k] = (c[k] || 0) + 1; });
       return c;
     },
     over: function () {
@@ -1374,7 +1407,7 @@
         var vs = Object.keys(G.votes || {}).filter(function (p) { return G.votes[p] === g.k && isPresent(p); }).slice(0, 12);
         vs.forEach(function (p, j) { head(p, x + 14 + (j % 6) * 20, 404 + Math.floor(j / 6) * 22, 18, { nocrown: true }); });
       });
-      if (!this.pickT) earlyEnd(this, ids, function (p) { var k = (G.votes || {})[p]; return GAMES[k] && !(k === 'sf' && sfOff()); });
+      if (!this.pickT) earlyEnd(this, ids, function (p) { var k = (G.votes || {})[p]; return GAMES[k] && !gameOff(k); });
       if (!this.pickT) { var left = timerTick(this); timerNum(left); if (!this.paused && left <= 0) this.finish(); }
     },
     next: function () {
@@ -1641,9 +1674,12 @@
     hold: 6000,
     enter: function () {
       G.phase = 'whack_who'; pub();
+      if (FAM) { title('הכה את אסף!', 20); sub('רק אסף קופץ מהארגזים. מכים בו בטלפון, 45 שניות.', 64); sub('כל מכה באסף <b dir="ltr">+50</b>', 90); }
+      else {
       title('הכה את הפרצוף!', 20);
       sub('פרצופים קופצים מהארגזים. מכים בטלפון, 45 שניות.', 64);
       sub('פרצוף מקבוצה אחרת <b dir="ltr">+10</b> · חבר/ה לקבוצה <b dir="ltr">−20</b> · אסף <b dir="ltr">+50</b>', 90);
+      }
     },
     draw: function (t) {
       bg('bg_market', 0.45);
@@ -1679,7 +1715,7 @@
   S.whack_go = Object.assign({}, timed, {
     enter: function () {
       var self = this, s = secs(45), lead = 1500;
-      this.faces = presentIds(); this.sched = whackSched(this.faces, s);
+      this.faces = FAM && hostHere() ? [HOST] : presentIds(); this.sched = whackSched(this.faces, s);
       this.wid = G.sid + '-w' + AR.n; this.start0 = now() + lead; this.sc = {}; this.hitsOn = {}; this.prevH = {}; this.fx = [];
       this.startT(s + lead / 1000); G.phase = 'whack_go';
       pub({ wid: this.wid, faces: this.faces, sched: this.sched, lead: lead, secs: s, ends: Date.now() + s * 1000 + lead });
@@ -1952,8 +1988,31 @@
     'מי הכי סביר להגיד ״אני בדרך״ כשהם עוד במקלחת?'
   ];
   var DQB = 'מי הכי סביר לשכוח שהיום יום ההולדת של אסף?';
+  var FQ = [
+    'מי הכי סביר להירדם ראשון על הספה?',
+    'מי הכי סביר לאחר לארוחת שישי?',
+    'מי הכי סביר לשלוח הודעה קולית של ארבע דקות?',
+    'מי הכי סביר לשלוח בקבוצה המשפחתית תמונה מטושטשת?',
+    'מי הכי סביר לשכוח איפה האוטו חונה?',
+    'מי הכי סביר להגיד "רק עוד חמש דקות" ולהישאר שעה?',
+    'מי הכי סביר לקחת עוד פרוסה כשכולם כבר אמרו שהם מפוצצים?',
+    'מי הכי סביר להעמיד פנים שיודעים את כל המילים לשיר?',
+    'מי הכי סביר להתחיל ויכוח פוליטי בארוחה?',
+    'מי הכי סביר לבכות בסרט מצויר?',
+    'מי הכי סביר להיתקע שעה בטלפון עם שירות לקוחות?',
+    'מי הכי סביר לבטל תוכניות שהם עצמם קבעו?',
+    'מי הכי סביר לקנות משהו מיותר בשתיים בלילה באינטרנט?',
+    'מי הכי סביר להשאיר הודעה בלי לענות שבוע?',
+    'מי הכי סביר לנצח בטריוויה משפחתית?',
+    'מי הכי סביר להגיע לנתב"ג ארבע שעות לפני הטיסה?',
+    'מי הכי סביר לשכוח יום הולדת של מישהו במשפחה?',
+    'מי הכי סביר לספר את אותה בדיחה בפעם העשירית?',
+    'מי הכי סביר לגלות שהשאיר את הגז דלוק?',
+    'מי הכי סביר לשאול "מה אמרו בחדשות?" כל חצי שעה?'
+  ];
   var DK = null;
   START.drink = function () { AR.dq = AR.dq || {}; var dn = DQ.filter(function (q) { return !AR.dq[q]; }); if (dn.length < 8) { AR.dq = {}; dn = DQ.slice(); }
+    if (FAM) { dn = FQ.filter(function (q) { return !AR.dq[q]; }); if (dn.length < 8) dn = FQ.slice(); }
     DK = { qs: shuffle(dn).slice(0, 8), i: 0, bqNext: false }; DK.qs.forEach(function (q) { AR.dq[q] = 1; }); playM('drink'); go('drink_go'); };
   function crowdPos(ids) {
     var pos = {}, n = ids.length, per = Math.ceil(n / 2);
@@ -2021,7 +2080,7 @@
         win.forEach(function (p) { AR.drinkN[p] = (AR.drinkN[p] || 0) + 1; });
         var maj = Object.keys(r.votes).filter(function (p) { return isPresent(p) && win.indexOf(r.votes[p]) >= 0 && r.votes[p] !== p; });
         addPts(maj, 20); maj.forEach(function (p) { if (G.teams[p] && G.score[G.teams[p]] != null) G.score[G.teams[p]] += 20; });
-        title(win.length > 1 ? 'תיקו! לחיים ושותים יחד!' : 'לגימה!', 120, 'font-size:40px;color:#FF77A8');
+        title(FAM ? (win.length > 1 ? 'תיקו!' : 'נבחר/ה!') : win.length > 1 ? 'תיקו! לחיים ושותים יחד!' : 'לגימה!', 120, 'font-size:40px;color:#FF77A8');
         sub(win.map(function (p) { return '<b>' + esc(nm(p)) + '</b> · נבחר/ה ' + AR.drinkN[p] + ' ' + (AR.drinkN[p] === 1 ? 'פעם' : 'פעמים') + ' הערב'; }).join('<br>') + (maj.length ? '<br><b dir="ltr">+20</b> ל-' + maj.length + ' שהצביעו כמו הרוב' : ''), 330, 'font-size:15px');
         pub({ did: r.did, text: r.q, cnt: cnt, win: win, done: true, maj: maj, times: win.map(function (p) { return AR.drinkN[p]; }) });
       });
@@ -3056,6 +3115,8 @@
     },
     step: function () {
       var self = this, u = this.son, cand = [], d0 = this.dist(u), f = this.tired();
+      /* a door whose player left the party shuts itself when he runs at it, unless it leads toward the cell */
+      this.adj(u).forEach(function (e) { var v = e.a === u ? e.b : e.a, t = now(); if (e.o && !isPresent(e.o) && self.open(e) && t >= e.cd && self.dist(v) >= d0) { e.cu = t + 5000; e.cd = t + 7000; } });
       this.adj(u).forEach(function (e) {
         var v = e.a === u ? e.b : e.a;
         if (!self.open(e)) { if (e.o) self.credit[e.o] = (self.credit[e.o] || 0) + 1; return; }
@@ -3198,6 +3259,8 @@
       if (DEMO) demoLoop('son_bridge', 700, function () { var p = ids[Math.floor(Math.random() * n)]; var giver = ids.filter(function (g) { return self.tg[g] === p; })[0], w = giver && self.want[giver]; if (w && Math.random() < 0.6) { self.press(p, w.k, w.t === 'l' ? 1 : w.v); if (w.t === 'b' && w.v === 2) self.press(p, w.k, 1); } else self.press(p, Math.floor(Math.random() * 4), 1); });
     },
     order: function (g) {
+      /* the player this one gives orders to left the party: point the orders at someone still here */
+      if (!isPresent(this.tg[g])) { var live = this.ids.filter(function (x) { return x !== g && isPresent(x); }); this.tg[g] = live.length ? live[Math.floor(Math.random() * live.length)] : g; }
       var tg = this.tg[g], old = this.want[g], ks = [0, 1, 2, 3].filter(function (k) { return !old || k !== old.k; }), k = ks[Math.floor(Math.random() * ks.length)], c = this.bt[tg][k], cur = this.kv[tg][k] || 0;
       var v = c.t === 'k' ? [0, 1, 2, 3, 4, 5].filter(function (x) { return x !== cur; })[Math.floor(Math.random() * 5)] : c.t === 's' ? 1 - cur : c.t === 'l' ? 1 : (Math.random() < 0.4 ? 2 : 1);
       var w = this.want[g] = { k: k, n: c.n, t: c.t, v: v }, say = brSay(w); this.ordT = this.ordT || {}; this.ordT[g] = now();
@@ -3239,7 +3302,7 @@
     },
     draw: function (t) {
       var self = this, k = clamp(this.got / this.need, 0, 1), D = this.deck;
-      if (!this.done && !this.endAt && this.ordT) this.ids.forEach(function (g) { if (t - (self.ordT[g] || t) > 12000) self.order(g); });
+      if (!this.done && !this.endAt && this.ordT) this.ids.forEach(function (g) { if (!isPresent(g)) return; if (t - (self.ordT[g] || t) > 12000 || !isPresent(self.tg[g])) self.order(g); });
       spaceBg(t, 0.4 + k * 3);
       /* Earth through the top-right window, closer with every order */
       sR(W - 150, 14, 136, 92, '#0B0620', '#00E5D4', 3);

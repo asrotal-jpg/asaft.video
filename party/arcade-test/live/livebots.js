@@ -3,7 +3,14 @@
 (function () {
   'use strict';
   var BASE = 'https://asaf-party-game-default-rtdb.europe-west1.firebasedatabase.app/test';
-  var db = SFDB(BASE, { mux: true });
+  /* ?fam rehearses the family evening: its own /fam corner under /test, four relatives and Asaf, stories instead of secrets */
+  var FAM = /[?&]fam/.test(location.search);
+  var db = SFDB(BASE + (FAM ? '/fam' : ''), { mux: true });
+  var FKEY = 'SECRET-FIGHTER-ASAF-2026';
+  function famScramble(t) { var u = new TextEncoder().encode(t), o = ''; for (var i = 0; i < u.length; i++) o += String.fromCharCode(u[i] ^ FKEY.charCodeAt(i % FKEY.length)); return btoa(o); }
+  var FST = ['כשאסף היה בן 5 הוא צבע את החתול בטוש ירוק', 'אסף פחד מהשואב אבק עד כיתה ב', 'בגן אסף הכריז שהוא יתחתן עם הגננת',
+    'אסף ביים סרט ראשון עם מצלמה של סבא, בגיל 9', 'אסף אכל רק פסטה לבנה שנה שלמה', 'אסף נרדם בתוך ארון בזמן מחבואים ומצאו אותו אחרי שעתיים',
+    'אסף מכר לשכנים אבנים צבועות בשקל', 'אסף בכה בסוף מלך האריות שלוש פעמים ברצף'];
   var SKIN = ['#F1C7A0', '#E0A877', '#C68A5A', '#8D5A3B', '#F5D6BA', '#B07548'];
   var HAIR = ['#2B1A10', '#5A3A1E', '#C9A04A', '#111111', '#8A2E1E', '#6B6B6B', '#D96FA5'];
   function face(i) {
@@ -19,6 +26,7 @@
   var FACES = window.LIVE_FACES && window.LIVE_FACES.length ? window.LIVE_FACES :
     ['נועה', 'יונתן', 'מאיה', 'עומר', 'שיר', 'גיל', 'תמר', 'רון'].map(function (n, i) { return { name: n, head: face(i) }; });
   var bots = /[?&]nobots/.test(location.search) ? [] : FACES.map(function (f, i) { return { id: 'bot' + i, name: f.name, head: f.head, group: i % 2 ? 'home' : 'bezalel' }; });
+  if (FAM && bots.length) { bots = bots.slice(0, 4).map(function (b, i) { b.group = 'bezalel'; b.stories = [famScramble(FST[i * 2]), famScramble(FST[i * 2 + 1])]; return b; }); bots.push({ id: 'botasaf', name: 'אסף טל', head: FACES[4 % FACES.length].head, group: 'bezalel' }); }
   function rnd(a) { return a[Math.floor(Math.random() * a.length)]; }
   function arr(v) { return v == null ? [] : Array.isArray(v) ? v : typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : [v]; }
   function later(ms, f) { setTimeout(f, ms); }
@@ -29,7 +37,7 @@
 
   function enroll() {
     db.get('players').then(function (ps) { Object.keys(ps || {}).forEach(function (id) { if (ps[id] && ps[id].bot && !bots.some(function (b) { return b.id === id; })) db.del('players/' + id).catch(function () {}); }); }).catch(function () {});
-    return Promise.all(bots.map(function (b) { return put('players/' + b.id, { name: b.name, group: b.group, head: b.head, ts: Date.now(), v: 2, bot: 1 }); }));
+    return Promise.all(bots.map(function (b) { return put('players/' + b.id, Object.assign({ name: b.name, group: b.group, head: b.head, ts: Date.now(), v: 2, bot: 1 }, b.stories ? { stories: b.stories } : {})); }));
   }
   function start() {
     if (running) return; running = true;
