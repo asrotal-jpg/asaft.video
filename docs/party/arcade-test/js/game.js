@@ -57,6 +57,11 @@
     CONTENT.r1.sort(function (a, b) { return seed(a) - seed(b); }); CONTENT.r3.sort(function (a, b) { return seed(a) - seed(b); });
   }
 
+  /* family night: these pairs always land on opposite teams (Asaf's ask, 18.12) */
+  function famCouples() {
+    var find = function (re) { return presentIds().filter(function (p) { return re.test((P[p].name || '').trim()); })[0]; };
+    return [[find(/^(מיה|מאיה)/), find(/^רועי/)], [find(/^(אורלי|אמא)/), find(/^(יואב|אבא)/)]].filter(function (c) { return c[0] && c[1]; });
+  }
   /* ============================================================ assets */
   var A = {}, MF = Object.assign({}, window.SF_ASSETS || {}, window.AR_ASSETS || {});
   function loadAssets() {
@@ -386,7 +391,7 @@
     var teams = G.tk.map(function () { return []; });
     L.forEach(function (p, i) { var r = Math.floor(i / T), k = i % T; teams[r % 2 ? T - 1 - k : k].push(p); });
     var where = function (p) { for (var i = 0; i < T; i++) if (teams[i].indexOf(p) >= 0) return i; return -1; };
-    var couples = (CONTENT.couples || []).filter(function (c) { return c && c.length === 2; });
+    var couples = (FAM ? famCouples() : CONTENT.couples || []).filter(function (c) { return c && c.length === 2; });
     for (var pass = 0; pass < 3; pass++) couples.forEach(function (cp) {
       var a = cp[0], b = cp[1], ta = where(a), tb = where(b);
       if (ta < 0 || ta !== tb) return;
@@ -1177,6 +1182,7 @@
       var m = by[k];
       for (var i = 0; i < m.length; i++) for (var j = i + 1; j < m.length; j++) { var h = AR.hist[pk(m[i], m[j])] || 0; c += h * h; }
     });
+    if (FAM) famCouples().forEach(function (cp) { if (T[cp[0]] && T[cp[0]] === T[cp[1]]) c += 1e6; });
     return c;
   }
   function drawTeams() {
