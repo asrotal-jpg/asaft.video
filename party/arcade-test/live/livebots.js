@@ -48,7 +48,7 @@
       var ph = g.phase, id = ph + '|' + (g.mqid || g.qid || g.wid || g.hid || g.did || g.jid || g.fid || (g.bout && g.bout.id) || '');
       if (seen[id]) return; seen[id] = 1; stopLoops();
       var dur = Math.max(2000, (g.ends || 0) - (g.at || 0) - 1500);
-      if (ph === 'menu') each(function (b) { later(800 + Math.random() * dur * 0.7, function () { var ok = arr(g.games).filter(function (x) { return !x.off; }); if (ok.length) put('votes/' + g.mqid + '/' + b.id, rnd(ok).k); }); });
+      if (ph === 'menu') each(function (b) { later(800 + Math.random() * dur * 0.7, function () { var ok = arr(g.games).filter(function (x) { return !x.off; }); var pk = (location.search.match(/[?&]pick=(\w+)/) || [])[1], pko = ok.filter(function (x) { return x.k === pk; }); if (pko.length) ok = pko; if (ok.length) put('votes/' + g.mqid + '/' + b.id, rnd(ok).k); }); });
       else if (ph === 'vote' || ph === 'fvote') each(function (b) {
         if (ph === 'fvote' && (g.teams || {})[b.id] !== g.fin) return;
         later(1000 + Math.random() * dur * 0.8, function () {

@@ -1202,7 +1202,7 @@
       if (this.saved) el('note', 'יש ערב שנעצר באמצע · <b>R</b> כדי להמשיך ממנו', 'top:330px;font-size:14px');
       if (DEMO) el('note', 'מצב הדגמה: שחקנים מדומים, בלי טלפונים', 'top:358px;color:#FF8A9F');
       else {
-        if (FAM) el('note', 'ערב משפחתי · ' + (CONTENT.r1 || []).length + ' סיפורים על אסף נטענו', 'top:358px;font-size:12px;color:#FFE14A');
+        if (FAM) el('note', 'ערב משפחתי · הסיפורים על אסף נטענים מההרשמות', 'top:358px;font-size:12px;color:#FFE14A');
         else if (sfOff()) el('note', 'קובץ הסודות עוד לא בתיקייה, אז לוחמי הסודות כבוי. כל השאר עובד.', 'top:358px;font-size:12px;color:#FF8A9F');
         el('note', '<b>D</b> · הדגמה עם שחקנים מדומים', 'top:382px;font-size:12px');
       }
