@@ -770,7 +770,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   $('again').addEventListener('click', function () { show('s-name'); });
   /* at the party a new guest skips the secrets: they were collected before */
   $('prevOk').addEventListener('click', function () {
-    if (window.SFPLAY && SFPLAY.active()) SFPLAY.joinNew(); else if (me.asaf) { $('sureYes').click(); } else show('s-secrets');
+    if (window.SFPLAY && SFPLAY.active() && !(FAM && !me.asaf)) SFPLAY.joinNew(); else if (me.asaf) { $('sureYes').click(); } else show('s-secrets');
   });
 
   window.SFJ = { FAM: FAM, DB: DB, Q: Q, me: me, store: store, show: show, modal: modal, drawFighter: drawFighter };
