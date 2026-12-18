@@ -1240,12 +1240,13 @@
   }
   function busLayout(n, y0) {
     var k = Math.max(1, Math.ceil(n / 12)), out = [], x0r = 212, x1r = 764;
-    if (k === 1) { out.push({ x: Math.round((x0r + x1r) / 2 - 176), y: y0 + 18, s: 2 }); return out; }
+    if (k === 1) { out.push({ x: Math.round((x0r + x1r) / 2 - (FAM ? 128 : 176)), y: y0 + 18, s: 2 }); return out; }
     var per = Math.min(3, k), w = 176, gap = 6, tot = per * w + (per - 1) * gap, x0 = Math.round((x0r + x1r - tot) / 2);
     for (var i = 0; i < k; i++) out.push({ x: x0 + (i % per) * (w + gap), y: y0 + 14 + Math.floor(i / per) * 72, s: 1 });
     return out;
   }
   function seatPos(name, bus, si) {
+    if (FAM) { var fw = MF[name].wins[[0, 1, 2, 5][si % 4]], fx = fw[0] - (si % 4 === 3 ? 48 : 0); return { x: bus.x + (fx + fw[2] / 2) * bus.s, y: bus.y + (fw[1] + fw[3]) * bus.s, h: fw[3] * bus.s * 0.6 }; }
     var win = MF[name].wins[Math.floor(si / 2) % 6], slot = si % 2, s = bus.s;
     return { x: bus.x + (win[0] + win[2] * (slot ? 0.74 : 0.26)) * s, y: bus.y + (win[1] + win[3]) * s, h: win[3] * s * 0.55 };
   }
@@ -1262,8 +1263,9 @@
       var key = pair[0], name = pair[1], ids = g[key], buses = lay[key];
       buses.forEach(function (bus, bi) {
         var b = { x: bus.x + dx, y: bus.y, s: bus.s };
-        spr(name, b.x, b.y, { s: b.s });
-        ids.slice(bi * 12, bi * 12 + 12).forEach(function (p, si) {
+        if (FAM) { var im = A[name]; if (im) { ctx.drawImage(im, 0, 0, 79, im.height, b.x, b.y, 79 * b.s, im.height * b.s); ctx.drawImage(im, 127, 0, im.width - 127, im.height, b.x + 79 * b.s, b.y, (im.width - 127) * b.s, im.height * b.s); } }
+        else spr(name, b.x, b.y, { s: b.s });
+        ids.slice(bi * 12, bi * 12 + (FAM ? 4 : 12)).forEach(function (p, si) {
           var sp = seatPos(name, b, si), age = fly && aseen[p] ? t - aseen[p] : 9999;
           if (age < 700) {
             var k = age / 700, sx = 110, sy = 300;
@@ -1272,7 +1274,7 @@
         });
         /* Asaf belongs to both crowds, so he drives both buses */
         var hostBus = HOST && isPresent(HOST) && bi === 0;
-        if (hostBus) { var d = MF[name].drv; head(HOST, b.x + (d[0] + d[2] / 2) * b.s, b.y + (d[1] + d[3]) * b.s, d[3] * b.s * 0.6, { nocrown: b.s < 2 }); }
+        if (hostBus) { var d = MF[name].drv; head(HOST, b.x + (d[0] - (FAM ? 48 : 0) + d[2] / 2) * b.s, b.y + (d[1] + d[3]) * b.s, d[3] * b.s * 0.6, { nocrown: b.s < 2 }); }
       });
     });
   }
@@ -1325,7 +1327,7 @@
       ctx.fillStyle = '#FFE14A';
       var d = (off * 520) % 96; for (var x = -d; x < W; x += 96) ctx.fillRect(Math.round(x), 394, 48, 6);
       var bob = Math.floor(t / 110) % 2 * 2;
-      var g = this.g, lay = FAM ? { jlm: [{ x: Math.round(W / 2 - 176), y: 228 + bob, s: 2 }], tlv: [] } : { jlm: [{ x: 20, y: 228 + bob, s: 2 }], tlv: [{ x: 396, y: 228 + (bob ? 0 : 2), s: 2 }] };
+      var g = this.g, lay = FAM ? { jlm: [{ x: Math.round(W / 2 - 128), y: 228 + bob, s: 2 }], tlv: [] } : { jlm: [{ x: 20, y: 228 + bob, s: 2 }], tlv: [{ x: 396, y: 228 + (bob ? 0 : 2), s: 2 }] };
       drawBuses(g, lay, t, false, Math.sin(e * 1.3) * 10);
     },
     next: function () { go('arrive'); }
