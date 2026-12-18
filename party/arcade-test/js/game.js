@@ -174,7 +174,7 @@
   function addPlayer(pid, rec) {
     if (!rec || !rec.name) return;
     if (FAM) {
-      var dn = String(rec.name).trim(), dRank = [(rec.stories && rec.stories.length) ? 1 : 0, rec.ts || 0];
+      var dn = String(rec.name).trim(), dRank = [0, rec.ts || 0];
       var dOld = famDup[dn];
       if (dOld && dOld.pid !== pid) {
         if (dOld.r[0] > dRank[0] || (dOld.r[0] === dRank[0] && dOld.r[1] >= dRank[1])) return;
