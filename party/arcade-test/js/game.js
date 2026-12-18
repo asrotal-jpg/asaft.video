@@ -2121,7 +2121,7 @@
     db.listen('host/pid', function (v) { if (v) hostSet = true; }, function () {});
     setInterval(function () {
       if (hostSet) return;
-      Object.keys(P).forEach(function (k) { if (!hostSet && P[k].name.replace(/\s+/g, ' ') === 'אסף טל' && HOST !== k) { HOST = k; cache = {}; if (G.phase !== 'boot') pub(G.extra); } });
+      Object.keys(P).forEach(function (k) { if (!hostSet && (function(n){return n==='אסף טל'||(FAM&&n==='אסף');})(P[k].name.replace(/\s+/g, ' ').trim()) && HOST !== k) { HOST = k; cache = {}; if (G.phase !== 'boot') pub(G.extra); } });
     }, 2000);
     var lastCmd = null;
     db.listen('host/cmd', function (v) { var t = v && v.t; if (lastCmd !== null && t && t !== lastCmd) hostCmd(v.c); lastCmd = t || 0; }, onErr);

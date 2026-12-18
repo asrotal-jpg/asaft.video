@@ -343,6 +343,7 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   });
 
   /* ---------- name: first and last, and which side of Asaf's life ---------- */
+  if (FAM) { document.querySelector('label[for=fullname]').textContent = 'השם שלכם'; $('fullname').placeholder = 'למשל: אמא, אבא או השם הפרטי'; }
   if (me.name) $('fullname').value = me.name;
   var groupBtns = $('groupAsk').querySelectorAll('.choice');
   groupBtns.forEach(function (b) {
@@ -355,12 +356,12 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   $('nameNext').addEventListener('click', function () {
     var v = $('fullname').value.replace(/\s+/g, ' ').trim();
     var words = v.split(' ').filter(function (w) { return w.replace(/[^\p{L}]/gu, '').length >= 2; });
-    if (!v) { modal('איך קוראים לכם?', 'כתבו שם פרטי ושם משפחה.'); return; }
-    if (words.length < 2) { modal('רגע, חסר שם משפחה', 'כתבו שם פרטי ושם משפחה, כדי שנדע בדיוק מי זה מי.'); return; }
+    if (!v) { modal('איך קוראים לכם?', FAM ? 'כתבו איך שכולם קוראים לכם, למשל אמא או אבא.' : 'כתבו שם פרטי ושם משפחה.'); return; }
+    if (!FAM && words.length < 2) { modal('רגע, חסר שם משפחה', 'כתבו שם פרטי ושם משפחה, כדי שנדע בדיוק מי זה מי.'); return; }
     if (FAM) me.group = 'bezalel';
     if (!me.group) { modal('עוד שאלה קטנה', 'בחרו מאיפה אתם מכירים את אסף: מירושלים או מהמרכז.'); return; }
     me.name = v; $('nameErr').textContent = '';
-    me.asaf = FAM && v === 'אסף טל';
+    me.asaf = FAM && (v === 'אסף טל' || v === 'אסף');
     show(me.head ? 's-preview' : 's-selfie');
     if (me.head) drawFighter($('fc'));
   });
