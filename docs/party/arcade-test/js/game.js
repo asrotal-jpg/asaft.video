@@ -170,8 +170,19 @@
     }
     x.putImageData(d, 0, 0); return c;
   }
+  var famDup = {};
   function addPlayer(pid, rec) {
     if (!rec || !rec.name) return;
+    if (FAM) {
+      var dn = String(rec.name).trim(), dRank = [(rec.stories && rec.stories.length) ? 1 : 0, rec.ts || 0];
+      var dOld = famDup[dn];
+      if (dOld && dOld.pid !== pid) {
+        if (dOld.r[0] > dRank[0] || (dOld.r[0] === dRank[0] && dOld.r[1] >= dRank[1])) return;
+        delete P[dOld.pid];
+        ['r1', 'r3'].forEach(function (k) { CONTENT[k] = CONTENT[k].filter(function (q) { return q.owner !== dOld.pid; }); });
+      }
+      famDup[dn] = { pid: pid, r: dRank };
+    }
     var pl = P[pid] || (P[pid] = { pid: pid });
     pl.name = String(rec.name).trim(); pl.group = rec.group || 'home';
     pl.first = pl.name.split(/\s+/)[0];
