@@ -1285,7 +1285,7 @@
       el('note', FAM ? 'asaft.video/party/?fam' : 'asaft.video/party', 'top:314px;left:0;right:auto;width:196px;font-size:12px');
       el('note', 'ובמסיבה לוחצים <b>אני כאן</b>', 'top:334px;left:0;right:auto;width:196px;font-size:12px');
       this.count = el('note', '', 'top:12px;left:212px;right:0;font-size:16px;color:#FFE14A');
-      this.lj = el('lbl', FAM ? 'האוטובוס המשפחתי' : 'האוטובוס מירושלים', 'top:96px;left:212px;width:552px');
+      this.lj = el('lbl', FAM ? 'האוטובוס המשפחתי' : 'האוטובוס מירושלים', 'top:' + (FAM ? 150 : 96) + 'px;left:212px;width:552px');
       this.lt = el('lbl', FAM ? '' : 'האוטובוס מהמרכז', 'top:262px;left:212px;width:552px');
     },
     draw: function (t) {
@@ -1295,10 +1295,10 @@
       var g = busGroups(), all = g.jlm.concat(g.tlv);
       all.forEach(function (p) { if (!aseen[p]) { aseen[p] = t; SFX.jump(); toast(nm(p) + ' עלה/תה לאוטובוס!'); } });
       if (HOST && isPresent(HOST) && !aseen[HOST]) { aseen[HOST] = t; SFX.horn(); toast('אסף בהגה!'); }
-      var lay = { jlm: busLayout(g.jlm.length, 96), tlv: busLayout(g.tlv.length, 262) };
+      var lay = FAM ? { jlm: busLayout(g.jlm.length, 150), tlv: [] } : { jlm: busLayout(g.jlm.length, 96), tlv: busLayout(g.tlv.length, 262) };
       drawBuses(g, lay, t, true);
       var n = all.length + (HOST && isPresent(HOST) ? 1 : 0);
-      this.count.textContent = n ? n + ' כבר על האוטובוסים' : 'מחכים לנוסעים…';
+      this.count.textContent = n ? n + (FAM ? ' כבר על האוטובוס' : ' כבר על האוטובוסים') : 'מחכים לנוסעים…';
     },
     next: function () {
       if (presentIds().length < 2) { toast('צריך לפחות שני שחקנים'); return; }
@@ -1325,7 +1325,7 @@
       ctx.fillStyle = '#FFE14A';
       var d = (off * 520) % 96; for (var x = -d; x < W; x += 96) ctx.fillRect(Math.round(x), 394, 48, 6);
       var bob = Math.floor(t / 110) % 2 * 2;
-      var g = this.g, lay = { jlm: [{ x: 20, y: 228 + bob, s: 2 }], tlv: [{ x: 396, y: 228 + (bob ? 0 : 2), s: 2 }] };
+      var g = this.g, lay = FAM ? { jlm: [{ x: Math.round(W / 2 - 176), y: 228 + bob, s: 2 }], tlv: [] } : { jlm: [{ x: 20, y: 228 + bob, s: 2 }], tlv: [{ x: 396, y: 228 + (bob ? 0 : 2), s: 2 }] };
       drawBuses(g, lay, t, false, Math.sin(e * 1.3) * 10);
     },
     next: function () { go('arrive'); }
