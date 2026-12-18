@@ -703,7 +703,7 @@
       listenVotes(G.qid);
       if (DEMO) demoVotes(q, secs);
       var bottom = bubble(q.text, STYLE[G.round]);
-      el('note', owners.length > 1 ? 'שני סודות מעורבבים · בחרו שני פרצופים' : 'של מי הסוד? · ' + (G.qi + 1) + ' מתוך ' + G.rq.length, 'top:' + (bottom + 8) + 'px;font-size:13px;color:#FFE14A');
+      el('note', owners.length > 1 ? 'שני סודות מעורבבים · בחרו שני פרצופים' : (FAM ? 'מי סיפר? · ' : 'של מי הסוד? · ') + (G.qi + 1) + ' מתוך ' + G.rq.length, 'top:' + (bottom + 8) + 'px;font-size:13px;color:#FFE14A');
       duck(false);
     },
     draw: function (t) {
@@ -1505,7 +1505,7 @@
     G.tk.forEach(function (t) { addPts(members(t), G.score[t] || 0); });
     if (who === 'team') addPts(members(G.fin).filter(function (p) { return !isHost(p); }), 200);
     else if (HOST) addPts([HOST], 200);
-    endGame('sf', 'לוחמי הסודות: ' + (who === 'team' ? TNAME[G.fin] + ' ניצחו את הבוס' : 'הבוס נשאר אלוף'));
+    endGame('sf', (FAM ? 'מי סיפר על אסף: ' : 'לוחמי הסודות: ') + (who === 'team' ? TNAME[G.fin] + ' ניצחו את הבוס' : 'הבוס נשאר אלוף'));
   };
 
   /* ================================================== SUMO HEADS */
