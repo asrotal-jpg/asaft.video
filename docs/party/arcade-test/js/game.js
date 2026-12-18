@@ -1191,7 +1191,7 @@
       /* family night: the same two teams all evening (Asaf's ask, 18.12) */
       G.tk = TK.slice(0, 2); G.teams = {}; G.score = {}; G.tk.forEach(function (k) { G.score[k] = 0; });
       G.teams[fc[0][0]] = G.tk[0]; G.teams[fc[1][0]] = G.tk[0]; G.teams[fc[0][1]] = G.tk[1]; G.teams[fc[1][1]] = G.tk[1];
-      presentIds().filter(function (p) { return !G.teams[p]; }).sort().forEach(function (p) { G.teams[p] = members(G.tk[0]).length <= members(G.tk[1]).length ? G.tk[0] : G.tk[1]; });
+      presentIds().filter(function (p) { return !G.teams[p]; }).sort().forEach(function (p) { G.teams[p] = isHost(p) ? G.tk[1] : members(G.tk[0]).length <= members(G.tk[1]).length ? G.tk[0] : G.tk[1]; });
       cache = {}; return;
     }
     var best = null, bestC = 1e9;
