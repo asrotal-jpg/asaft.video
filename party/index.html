@@ -275,6 +275,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   if (Q.get('db')) DB = Q.get('db');
   /* ?test: a separate corner of the server for rehearsals, and its own sign-up on this phone */
   var TEST = Q.has('test'); if (TEST) DB += '/test';
+  /* ?fam: the family evening. Its own corner of the server, a family bus, and two stories about Asaf instead of two secrets */
+  var FAM = Q.has('fam') && !TEST; if (FAM) DB += '/fam';
+  var FKEY = 'SECRET-FIGHTER-ASAF-2026';
+  function famScramble(t) { var u = new TextEncoder().encode(t), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i] ^ FKEY.charCodeAt(i % FKEY.length)); return btoa(s); }
   /* the rehearsal locks its secrets with a separate test key, so the party's own key never needs to leave its place */
   if (TEST) PUB = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA++Ompj29VeoS82rtApdQwXbyK/nHuMLUV/YHnTJF+A/go5pnoXoJAAO4KAnqWtrVpOarjnwX8zfykzI4gr/yy3Rr5/xm8EGJtddZPP+qpagiLuTBo1tDucqKdj2O6i6Fgui29tevbFQS9y4XJLo3oV213KeFZQlk7VAHkrSpRZxO/9aAJAmpmcIOnDNXA8rii7aE6bdH3og3PRrcX5OqjXvDkjNQWsmk0ooAnAZcn1y2//+Q4o0oUY40TrDTCgirgc1qJyrpD1U5ylJIOt5iZwlL0zfaKPVm/voSxFV2Av+94psGIreVpGz+OPPsHFgSQP2SL/saVgRII/ImzwoeqQIDAQAB';
   if (Q.get('mp')) MP = Q.get('mp');
@@ -286,9 +290,28 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   var $ = function (id) { return document.getElementById(id); };
   if (TEST) { var tb = document.createElement('div'); tb.textContent = 'גרסת בדיקה'; tb.style.cssText = 'position:fixed;top:0;left:0;z-index:98;padding:3px 9px;background:#FFE14A;color:#1A0F2E;font:700 12px system-ui,sans-serif;border-bottom-right-radius:8px'; document.body.appendChild(tb); }
   var store = {
-    get: function (k) { try { return localStorage.getItem((TEST ? 'sft_' : 'sf2_') + k); } catch (e) { return null; } },
-    set: function (k, v) { try { localStorage.setItem((TEST ? 'sft_' : 'sf2_') + k, v); } catch (e) {} }
+    get: function (k) { try { return localStorage.getItem((TEST ? 'sft_' : FAM ? 'sfm_' : 'sf2_') + k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem((TEST ? 'sft_' : FAM ? 'sfm_' : 'sf2_') + k, v); } catch (e) {} }
   };
+  if (FAM) {
+    var wp = document.querySelectorAll('#s-welcome .panel p');
+    wp[0].textContent = 'ערב משפחתי עם אסף: הטלוויזיה הופכת לארקייד של משחקים שבנויים על הפרצופים שלכם. נרשמים פעם אחת, והדמות שלכם משחקת בכל המשחקים.';
+    wp[1].textContent = 'זה לוקח כמה דקות: שם, סלפי ושני סיפורים על אסף.';
+    document.querySelector('#s-name label.gap').classList.add('hide'); $('groupAsk').classList.add('hide');
+    var stt = document.querySelector('#s-secrets img.title'); stt.classList.add('hide');
+    var sth = document.createElement('p'); sth.className = 'big'; sth.style.cssText = 'font-weight:800;font-size:24px;margin:6px 0;text-align:center'; sth.textContent = 'שני סיפורים על אסף'; stt.parentNode.insertBefore(sth, stt);
+    var sp = document.querySelectorAll('#s-secrets .panel p');
+    sp[0].textContent = 'הסיפורים האלה הם למשחק "מי סיפר על אסף?". במשחק כולם ינחשו מי סיפר כל סיפור.';
+    sp[1].textContent = 'כתבו שני סיפורים אמיתיים על אסף, רצוי מהילדות שלו, שהכי סביר שרק אתם זוכרים. מצחיק, מתוק או מביך.';
+    sp[2].textContent = 'אסף לא יראה אותם לפני המשחק. כדאי לא לכתוב את השם שלכם בתוך הסיפור.';
+    document.querySelector('label[for=sec1]').textContent = 'סיפור ראשון';
+    document.querySelector('label[for=sec2]').textContent = 'סיפור שני';
+    $('sec1').placeholder = 'למשל: כשאסף היה בן 5 הוא החליט ש...';
+    $('sec2').placeholder = 'ועוד סיפור, שונה מהראשון';
+    document.querySelector('#sure p').textContent = 'בטוחים? הכי שווה סיפור שקשה לנחש מי סיפר.';
+    var dp = document.querySelectorAll('#s-done .panel p'); dp[0].textContent = 'נתראה בערב. אל תספרו לאסף מה כתבתם.'; dp[2].textContent = 'רוצים לשנות משהו? אפשר לחזור לכאן עד המשחק.';
+    document.title = 'הערב המשפחתי של אסף';
+  }
   var me = { id: store.get('id'), name: store.get('name'), group: store.get('group'), head: store.get('head'), raw: null };
   if (!me.id) {
     var r = new Uint8Array(9); crypto.getRandomValues(r);
@@ -334,8 +357,10 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     var words = v.split(' ').filter(function (w) { return w.replace(/[^\p{L}]/gu, '').length >= 2; });
     if (!v) { modal('איך קוראים לכם?', 'כתבו שם פרטי ושם משפחה.'); return; }
     if (words.length < 2) { modal('רגע, חסר שם משפחה', 'כתבו שם פרטי ושם משפחה, כדי שנדע בדיוק מי זה מי.'); return; }
+    if (FAM) me.group = 'bezalel';
     if (!me.group) { modal('עוד שאלה קטנה', 'בחרו מאיפה אתם מכירים את אסף: מירושלים או מהמרכז.'); return; }
     me.name = v; $('nameErr').textContent = '';
+    me.asaf = FAM && v === 'אסף טל';
     show(me.head ? 's-preview' : 's-selfie');
     if (me.head) drawFighter($('fc'));
   });
@@ -711,6 +736,9 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   /* both secrets are required, and a last look before they go */
   $('send').addEventListener('click', function () {
     var s1 = $('sec1').value.trim(), s2 = $('sec2').value.trim();
+    if (FAM && s1.length < 8) { $('secErr').textContent = 'כתבו את הסיפור הראשון במשפט שלם'; $('sec1').focus(); return; }
+    if (FAM && s2.length < 8) { modal('צריך שני סיפורים', 'כתבו גם סיפור שני, במשפט שלם. ככה יש מספיק סיפורים לכל המשחק.'); return; }
+    if (FAM && s1 === s2) { modal('שני סיפורים שונים', 'הסיפור השני צריך להיות שונה מהראשון.'); return; }
     if (s1.length < 8) { $('secErr').textContent = 'כתבו את הסוד הראשון במשפט שלם'; $('sec1').focus(); return; }
     if (s2.length < 8) { modal('צריך שני סודות', 'כתבו גם סוד שני, במשפט שלם. ככה יש מספיק סודות לכל הסיבובים.'); return; }
     if (s1 === s2) { modal('שני סודות שונים', 'הסוד השני צריך להיות שונה מהראשון.'); return; }
@@ -723,8 +751,9 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
     $('sure').classList.add('hide');
     var s1 = $('sec1').value.trim(), s2 = $('sec2').value.trim();
     var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
-    Promise.all([seal(s1), seal(s2)]).then(function (sealed) {
-      var rec = { name: me.name, group: me.group, head: me.head, secrets: sealed.filter(Boolean), ts: Date.now(), v: 2 };
+    (me.asaf ? Promise.resolve([]) : FAM ? Promise.resolve([famScramble(s1), famScramble(s2)]) : Promise.all([seal(s1), seal(s2)])).then(function (sealed) {
+      var rec = { name: me.name, group: me.group, head: me.head, ts: Date.now(), v: 2 };
+      if (FAM) rec.stories = sealed; else rec.secrets = sealed.filter(Boolean);
       if (me.raw) rec.raw = me.raw;
       return put('players/' + me.id, rec);
     }).then(function () {
@@ -740,15 +769,15 @@ footer img{display:block;width:100%;max-width:760px;margin:0 auto;height:auto}
   $('again').addEventListener('click', function () { show('s-name'); });
   /* at the party a new guest skips the secrets: they were collected before */
   $('prevOk').addEventListener('click', function () {
-    if (window.SFPLAY && SFPLAY.active()) SFPLAY.joinNew(); else show('s-secrets');
+    if (window.SFPLAY && SFPLAY.active()) SFPLAY.joinNew(); else if (me.asaf) { $('sureYes').click(); } else show('s-secrets');
   });
 
-  window.SFJ = { DB: DB, Q: Q, me: me, store: store, show: show, modal: modal, drawFighter: drawFighter };
+  window.SFJ = { FAM: FAM, DB: DB, Q: Q, me: me, store: store, show: show, modal: modal, drawFighter: drawFighter };
   if (Q.has('boss')) show('s-game');
   else if (store.get('done') === '1' && me.head) { show('s-done'); drawFighter($('fc2')); }
 })();
 </script>
 <script src="db.js?v=6"></script>
-<script src="play.js?v=16"></script>
+<script src="play.js?v=17"></script>
 </body>
 </html>

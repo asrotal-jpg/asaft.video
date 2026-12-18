@@ -29,7 +29,25 @@
   function team() { return G && G.teams ? G.teams[me.id] : null; }
   function nameOf(p) { return (G && G.names && G.names[p]) || '?'; }
   function first(n) { return String(n || '').trim().split(/\s+/)[0]; }
-  function html(s) { view.innerHTML = s; fillHeads(); }
+  /* the family evening (?fam): stories about Asaf instead of secrets, only Asaf gets hit, no drinking words */
+  var FT = [
+    [/צדקתם\? הקבוצה מרביצה לסוד\./g, 'צדקתם? הקבוצה מקבלת נקודות.'],
+    [/סבב 1: של מי הסוד\?/g, 'מי סיפר על אסף?'],
+    [/על המסך יופיע סוד\. בוחרים בטלפון של מי הוא\./g, 'על המסך יופיע סיפור על אסף. בוחרים בטלפון מי סיפר אותו.'],
+    [/מי שצודק כשהשני טועה מרביץ\. שתי מכות וזה נגמר\./g, 'צדקתם ואסף טעה? אסף חוטף. אסף צדק ואתם לא? יורד לכם לב. פעמיים וזה נגמר.'],
+    [/של מי הסוד\? בחרו פרצוף/g, 'מי סיפר? בחרו פרצוף'], [/הגמר! של מי הסוד\?/g, 'הגמר! מי סיפר?'], [/של מי הסוד\? הניחוש שלך/g, 'מי סיפר? הניחוש שלך'],
+    [/תצביעו כרגיל, שלא יחשדו\./g, 'תצביעו כרגיל, שלא יחשדו.'],
+    [/הכה את הפרצוף!/g, 'הכה את אסף!'],
+    [/פרצופים קופצים מהארגזים, בטלפון ובמסך\. מכים עם האצבע, 45 שניות\./g, 'רק אסף קופץ מהארגזים, בטלפון ובמסך. מכים בו עם האצבע, 45 שניות.'],
+    [/<p>פרצוף מקבוצה אחרת <bdi dir="ltr">\+10<\/bdi><br>חבר\/ה לקבוצה <bdi dir="ltr">−20<\/bdi><br>אסף <bdi dir="ltr">\+50<\/bdi><\/p>/g, '<p>כל מכה באסף <bdi dir="ltr">+50</bdi></p>'],
+    [/פרצוף מקבוצה אחרת <bdi dir="ltr">\+10<\/bdi> · חבר\/ה לקבוצה <bdi dir="ltr">−20<\/bdi> · אסף <bdi dir="ltr">\+50<\/bdi>/g, 'כל מכה באסף <bdi dir="ltr">+50</bdi>'],
+    [/מי שנבחר\/ה הכי הרבה שותה, ומי/g, 'מי'],
+    [/סופרים כוסות…/g, 'סופרים קולות…'], [/🍹 זה את\/ה! לגימה!/g, '👑 זה את/ה!'], [/ שותים!/g, ' נבחרו!'], [/ שותה!/g, ' נבחר/ה!'],
+    [/(^|[^א-ת])(ו|ש|ל|מ|ב)?(ה)?סוד(ות)?(?![א-ת])/g, function (m, pre, a, h, pl) { return pre + (a || '') + (h || '') + 'סיפור' + (pl ? 'ים' : ''); }]
+  ];
+  FT.push([/🤫 סיפור זה סיפור/g, '🤫 ששש']);
+  function famText(s) { FT.forEach(function (f) { s = s.replace(f[0], f[1]); }); return s; }
+  function html(s) { view.innerHTML = J.FAM ? famText(s) : s; fillHeads(); }
   function badge(t, big) { return t ? '<div class="tbadge' + (big ? ' big' : '') + '" style="background:' + TC[t] + ';box-shadow:inset 0 -5px 0 ' + TD[t] + ',0 5px 0 #000">' + TNAME[t] + '</div>' : ''; }
   function look() { return '<p class="look">👀 תסתכלו על הטלוויזיה</p>'; }
   var lastSound = '';
@@ -840,7 +858,7 @@
     d.innerHTML = '<div class="panel"><h3>🤫 סוד זה סוד</h3><p>אם עולה סוד שלכם, אל תגלו גם לחברי הקבוצה.</p>' +
       '<p>הקבוצה שלכם כן מצביעה על הסוד שלכם, אבל לא מקבלת נקודות על ההצבעה הזאת. אז לגלות לא יעזור לה, וזה רק הורס את ההפתעה.</p><p>תצביעו כרגיל, שלא יחשדו.</p>' +
       '<button class="btn" id="spok">הבנתי</button></div>';
-    document.body.appendChild(d); buzz(60);
+    if (J.FAM) d.innerHTML = famText(d.innerHTML); document.body.appendChild(d); buzz(60);
     $('spok').addEventListener('click', function () { d.remove(); });
   }
 
