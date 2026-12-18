@@ -120,13 +120,35 @@
   });
 
   /* ---------- the game, as the TV publishes it ---------- */
-  db.listen('game', function (g) {
-    G = g;
+  function onGame(g) {
+    lastG = Date.now(); G = g;
     if (!active(g)) { if (BOSS) render(); return; }
     if (!on) { on = true; start(); }
     if (G.phase === 'teams' || G.phase === 'menu' || G.phase === 'lobby') prefetch();
     render();
-  });
+  }
+  var gSub = null, lastG = 0;
+  function subGame() { if (gSub) gSub.close(); gSub = db.listen('game', onGame); }
+  subGame();
+  /* a phone's stream can go quiet without closing (screen lock, a network blip), and then the
+     phone never sees the next question. Every few seconds of quiet, ask the server directly;
+     if it has moved on, catch up and open a fresh stream. */
+  function canon(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+  }
+  var gBusy = false;
+  function checkGame() {
+    if (gBusy || document.visibilityState !== 'visible' || Date.now() - lastG < 4000) return;
+    gBusy = true; var t0 = lastG;
+    db.get('game').then(function (g) {
+      if (lastG !== t0) return; /* the stream spoke meanwhile, so it is alive */
+      if (canon(g) !== canon(G)) { onGame(g); subGame(); } else lastG = Date.now();
+    }).catch(function () {}).then(function () { gBusy = false; });
+  }
+  setInterval(checkGame, 2000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { lastG = 0; checkGame(); } });
   if (BOSS) { if (window.SFAUDIO) SFAUDIO.allowMusic(false); start(); }
 
   var BOSSPH = { final_intro: 1, fvote: 1, freveal: 1 };
