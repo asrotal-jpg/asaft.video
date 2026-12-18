@@ -86,6 +86,7 @@
   function start() {
     if (window.SFAUDIO) SFAUDIO.allowMusic(false);   /* the TV plays the music tonight */
     if (midSignup.indexOf(current()) >= 0) return;
+    if (J.FAM && J.Q.has('redo')) { J.show('s-name'); return; }
     if (store.get('done') === '1' && me.head) {
       api('GET', 'players/' + me.id + '/name').then(function (n) { if (n) checkIn(); else J.show('s-party'); }).catch(function () { checkIn(); });
     } else J.show('s-party');
